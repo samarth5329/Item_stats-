@@ -1,0 +1,649 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 254;
+    }
+
+    function isValidIsoDate(value) {
+      return value is string && value.size() == 10 && value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isNonNegativeNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    function isApproxEqual(a, b) {
+      return (a - b) <= 0.0001 && (b - a) <= 0.0001;
+    }
+
+    function isValidShopSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll([
+          'timezone',
+          'warningPeriodDays',
+          'reminderIntervals',
+          'dailyReminderTime',
+          'lowStockThreshold',
+          'currency',
+          'enableInAppNotifications',
+          'enablePushNotifications',
+          'categories',
+          'units'
+        ])
+        && settings.keys().hasOnly([
+          'timezone',
+          'warningPeriodDays',
+          'reminderIntervals',
+          'dailyReminderTime',
+          'lowStockThreshold',
+          'currency',
+          'enableInAppNotifications',
+          'enablePushNotifications',
+          'categories',
+          'units'
+        ])
+        && settings.timezone is string && settings.timezone.size() >= 1 && settings.timezone.size() <= 64
+        && settings.warningPeriodDays is int && settings.warningPeriodDays >= 1 && settings.warningPeriodDays <= 90
+        && settings.reminderIntervals is list && settings.reminderIntervals.size() <= 10
+        && (settings.reminderIntervals.size() == 0 || settings.reminderIntervals[0] is int)
+        && settings.dailyReminderTime is string && settings.dailyReminderTime.size() == 5
+        && settings.lowStockThreshold is int && settings.lowStockThreshold >= 0 && settings.lowStockThreshold <= 10000
+        && settings.currency == 'INR'
+        && settings.enableInAppNotifications is bool
+        && settings.enablePushNotifications is bool
+        && settings.categories is list && settings.categories.size() <= 30
+        && (settings.categories.size() == 0 || settings.categories[0] is string)
+        && settings.units is list && settings.units.size() <= 20
+        && (settings.units.size() == 0 || settings.units[0] is string);
+    }
+
+    // Pillar 2: Validation Blueprint for UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'preferredLanguage', 'activeShopId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (data.preferredLanguage == 'en' || data.preferredLanguage == 'kn')
+        && (!('activeShopId' in data) || isValidId(data.activeShopId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for Shop
+    function isValidShop(data, shopId) {
+      return data.keys().hasAll(['id', 'name', 'ownerUid', 'ownerName', 'email', 'settings', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'ownerUid', 'ownerName', 'email', 'phone', 'address', 'settings', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == shopId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && isValidEmail(data.email)
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && isValidShopSettings(data.settings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for ShopMember
+    function isValidShopMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'role', 'active', 'displayName', 'email', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'active', 'displayName', 'email', 'joinedAt'])
+        && data.uid is string && data.uid == memberId && isValidId(data.uid)
+        && (data.role == 'owner' || data.role == 'manager' || data.role == 'staff')
+        && data.active is bool
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidEmail(data.email)
+        && data.joinedAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for Product
+    function isValidProduct(data, shopId, productId) {
+      return data.keys().hasAll(['id', 'shopId', 'name', 'normalizedName', 'category', 'unit', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'shopId',
+          'name',
+          'normalizedName',
+          'barcode',
+          'brand',
+          'category',
+          'unit',
+          'packageSize',
+          'imageUrl',
+          'defaultPurchasePrice',
+          'defaultSellingPrice',
+          'minStockThreshold',
+          'supplier',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == productId && isValidId(data.id)
+        && data.shopId is string && data.shopId == shopId && isValidId(data.shopId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 120
+        && (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 64))
+        && (!('brand' in data) || (data.brand is string && data.brand.size() <= 80))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && (!('packageSize' in data) || (data.packageSize is string && data.packageSize.size() <= 40))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('defaultPurchasePrice' in data) || isNonNegativeNumber(data.defaultPurchasePrice))
+        && (!('defaultSellingPrice' in data) || isNonNegativeNumber(data.defaultSellingPrice))
+        && (!('minStockThreshold' in data) || isNonNegativeNumber(data.minStockThreshold))
+        && (!('supplier' in data) || (data.supplier is string && data.supplier.size() <= 100))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for Batch
+    function isValidBatch(data, shopId, batchId) {
+      return data.keys().hasAll([
+          'id',
+          'shopId',
+          'productId',
+          'quantityReceived',
+          'quantityRemaining',
+          'quantitySold',
+          'quantityExpired',
+          'quantityDamagedOrRemoved',
+          'purchaseDate',
+          'expiryDate',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'shopId',
+          'productId',
+          'batchNumber',
+          'quantityReceived',
+          'quantityRemaining',
+          'quantitySold',
+          'quantityExpired',
+          'quantityDamagedOrRemoved',
+          'purchaseDate',
+          'expiryDate',
+          'purchasePrice',
+          'sellingPrice',
+          'supplier',
+          'storageLocation',
+          'notes',
+          'lastMovementId',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == batchId && isValidId(data.id)
+        && data.shopId is string && data.shopId == shopId && isValidId(data.shopId)
+        && data.productId is string && isValidId(data.productId)
+        && (!('batchNumber' in data) || (data.batchNumber is string && data.batchNumber.size() <= 64))
+        && data.quantityReceived is number && data.quantityReceived > 0
+        && data.quantityRemaining is number && data.quantityRemaining >= 0
+        && isNonNegativeNumber(data.quantitySold)
+        && isNonNegativeNumber(data.quantityExpired)
+        && isNonNegativeNumber(data.quantityDamagedOrRemoved)
+        && isValidIsoDate(data.purchaseDate)
+        && isValidIsoDate(data.expiryDate)
+        && data.expiryDate >= data.purchaseDate
+        && (!('purchasePrice' in data) || isNonNegativeNumber(data.purchasePrice))
+        && (!('sellingPrice' in data) || isNonNegativeNumber(data.sellingPrice))
+        && (!('supplier' in data) || (data.supplier is string && data.supplier.size() <= 100))
+        && (!('storageLocation' in data) || (data.storageLocation is string && data.storageLocation.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && (!('lastMovementId' in data) || (data.lastMovementId is string && isValidId(data.lastMovementId)))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for StockMovement
+    function isValidStockMovement(data, shopId, movementId) {
+      return data.keys().hasAll([
+          'id',
+          'shopId',
+          'productId',
+          'productName',
+          'movementType',
+          'quantity',
+          'quantityBefore',
+          'quantityAfter',
+          'unit',
+          'date',
+          'createdBy',
+          'createdAt',
+          'idempotencyKey'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'shopId',
+          'productId',
+          'productName',
+          'batchId',
+          'batchNumber',
+          'movementType',
+          'adjustmentType',
+          'quantity',
+          'quantityBefore',
+          'quantityAfter',
+          'unit',
+          'date',
+          'reason',
+          'notes',
+          'supplier',
+          'sellingPricePerUnit',
+          'returnCondition',
+          'returnDisposition',
+          'expiredOverrideAuthorized',
+          'createdBy',
+          'createdByName',
+          'createdAt',
+          'idempotencyKey'
+        ])
+        && data.id is string && data.id == movementId && isValidId(data.id)
+        && data.shopId is string && data.shopId == shopId && isValidId(data.shopId)
+        && data.productId is string && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+        && (!('batchId' in data) || (data.batchId is string && isValidId(data.batchId)))
+        && (!('batchNumber' in data) || (data.batchNumber is string && data.batchNumber.size() <= 64))
+        && data.movementType in ['sale', 'damaged', 'expired_removal', 'supplier_return', 'customer_return', 'adjustment']
+        && (!('adjustmentType' in data) || data.adjustmentType in ['increase', 'decrease'])
+        && data.quantity is number && data.quantity > 0
+        && isNonNegativeNumber(data.quantityBefore)
+        && isNonNegativeNumber(data.quantityAfter)
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && isValidIsoDate(data.date)
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 200))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && (!('supplier' in data) || (data.supplier is string && data.supplier.size() <= 100))
+        && (!('sellingPricePerUnit' in data) || isNonNegativeNumber(data.sellingPricePerUnit))
+        && (!('returnCondition' in data) || (data.returnCondition is string && data.returnCondition.size() <= 120))
+        && (!('returnDisposition' in data) || data.returnDisposition in ['restock', 'damaged_unsellable', 'quarantine'])
+        && (!('expiredOverrideAuthorized' in data) || data.expiredOverrideAuthorized is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 100))
+        && data.createdAt is timestamp
+        && data.idempotencyKey is string && isValidId(data.idempotencyKey)
+        && (
+          !(data.movementType in ['adjustment', 'damaged', 'supplier_return'])
+          || ('reason' in data && data.reason is string && data.reason.size() >= 1)
+        )
+        && (
+          data.movementType != 'adjustment'
+          || ('adjustmentType' in data && data.adjustmentType in ['increase', 'decrease'])
+        )
+        && (
+          data.movementType != 'customer_return'
+          || ('returnDisposition' in data && data.returnDisposition in ['restock', 'damaged_unsellable', 'quarantine'])
+        );
+    }
+
+    function isCoupledMovementDocValid(shopId, batchId, existingBatch, incomingBatch, movAfter) {
+      return movAfter.shopId == shopId
+        && movAfter.productId == existingBatch.productId
+        && movAfter.batchId == batchId
+        && movAfter.quantityBefore == existingBatch.quantityRemaining
+        && movAfter.quantityAfter == incomingBatch.quantityRemaining;
+    }
+
+    function isCoupledBatchDocValid(shopId, movementId, movData, batchBefore, batchAfter) {
+      return batchBefore.shopId == shopId
+        && batchBefore.productId == movData.productId
+        && batchBefore.quantityRemaining == movData.quantityBefore
+        && batchAfter.quantityRemaining == movData.quantityAfter
+        && batchAfter.lastMovementId == movementId
+        && (
+          (
+            (
+              movData.movementType in ['sale', 'damaged', 'expired_removal', 'supplier_return']
+              || (movData.movementType == 'adjustment' && movData.adjustmentType == 'decrease')
+            )
+            && isApproxEqual(movData.quantityAfter, movData.quantityBefore - movData.quantity)
+          )
+          ||
+          (
+            (
+              (movData.movementType == 'adjustment' && movData.adjustmentType == 'increase')
+              || (movData.movementType == 'customer_return' && movData.returnDisposition == 'restock')
+            )
+            && isApproxEqual(movData.quantityAfter, movData.quantityBefore + movData.quantity)
+          )
+        );
+    }
+
+    // Pillar 1: Master Gate helpers for shop access
+    function isActiveShopMember(shopId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function isShopOwner(shopId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/shops/$(shopId))
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    // Health check document for startup connectivity verification (zero PII, read-only single doc)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Users collection (PII isolated to exact owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSelf(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isSelf(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isSelf(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'activeShopId', 'email', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // Shops collection
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && isSignedIn() && resource != null && (existing().ownerUid == request.auth.uid || isActiveShopMember(shopId));
+      // Pillar 8: Secure list query enforced on resource.data (no get/exists in list)
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      // Pillar 7: Atomic shop + owner member creation in the same WriteBatch
+      allow create: if isValidId(shopId)
+        && isSignedIn()
+        && isValidShop(incoming(), shopId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+
+      // Pillar 4 & 5: Action-based update preserving immutable ownerUid/id/createdAt
+      allow update: if isValidId(shopId)
+        && isSignedIn()
+        && isValidShop(incoming(), shopId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'email', 'phone', 'address', 'settings', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Shop members subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(shopId) && isValidId(memberId) && (isSelf(memberId) || isShopOwner(shopId));
+        allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(shopId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidShopMember(incoming(), memberId)
+          && incoming().joinedAt == request.time
+          && (
+            (
+              memberId == request.auth.uid
+              && incoming().role == 'owner'
+              && incoming().active == true
+              && getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid
+            )
+            || isShopOwner(shopId)
+          );
+
+        allow update: if isValidId(shopId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidShopMember(incoming(), memberId)
+          && isShopOwner(shopId)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'email']);
+
+        allow delete: if false;
+      }
+
+      // Products subcollection (shop-isolated)
+      match /products/{productId} {
+        allow get: if isValidId(shopId) && isValidId(productId) && isActiveShopMember(shopId);
+        allow list: if isValidId(shopId) && isActiveShopMember(shopId) && resource.data.shopId == shopId;
+
+        allow create: if isValidId(shopId)
+          && isValidId(productId)
+          && isActiveShopMember(shopId)
+          && isValidProduct(incoming(), shopId, productId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(shopId)
+          && isValidId(productId)
+          && isActiveShopMember(shopId)
+          && isValidProduct(incoming(), shopId, productId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'normalizedName',
+            'barcode',
+            'brand',
+            'category',
+            'unit',
+            'packageSize',
+            'imageUrl',
+            'defaultPurchasePrice',
+            'defaultSellingPrice',
+            'minStockThreshold',
+            'supplier',
+            'isActive',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(shopId) && isValidId(productId) && isActiveShopMember(shopId);
+      }
+
+      // Batches subcollection (independent expiry-tracked batches)
+      match /batches/{batchId} {
+        allow get: if isValidId(shopId) && isValidId(batchId) && isActiveShopMember(shopId);
+        allow list: if isValidId(shopId) && isActiveShopMember(shopId) && resource.data.shopId == shopId;
+
+        allow create: if isValidId(shopId)
+          && isValidId(batchId)
+          && isActiveShopMember(shopId)
+          && isValidBatch(incoming(), shopId, batchId)
+          && incoming().quantityRemaining == incoming().quantityReceived
+          && incoming().quantitySold == 0
+          && incoming().quantityExpired == 0
+          && incoming().quantityDamagedOrRemoved == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            exists(/databases/$(database)/documents/shops/$(shopId)/products/$(incoming().productId))
+            || existsAfter(/databases/$(database)/documents/shops/$(shopId)/products/$(incoming().productId))
+          );
+
+        allow update: if isValidId(shopId)
+          && isValidId(batchId)
+          && isActiveShopMember(shopId)
+          && isValidBatch(incoming(), shopId, batchId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().productId == existing().productId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Phase 3 safe metadata edit (and quantity update only if no stock movements or deductions have occurred)
+            (
+              incoming().quantitySold == existing().quantitySold
+              && incoming().quantityExpired == existing().quantityExpired
+              && incoming().quantityDamagedOrRemoved == existing().quantityDamagedOrRemoved
+              && (
+                (!('lastMovementId' in incoming()) && !('lastMovementId' in existing()))
+                || (
+                  'lastMovementId' in existing()
+                  && 'lastMovementId' in incoming()
+                  && incoming().lastMovementId == existing().lastMovementId
+                )
+              )
+              && (
+                (
+                  incoming().quantityReceived == existing().quantityReceived
+                  && incoming().quantityRemaining == existing().quantityRemaining
+                )
+                || (
+                  existing().quantitySold == 0
+                  && existing().quantityExpired == 0
+                  && existing().quantityDamagedOrRemoved == 0
+                  && !('lastMovementId' in existing())
+                  && incoming().quantityRemaining == incoming().quantityReceived
+                )
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'batchNumber',
+                'quantityReceived',
+                'quantityRemaining',
+                'purchaseDate',
+                'expiryDate',
+                'purchasePrice',
+                'sellingPrice',
+                'supplier',
+                'storageLocation',
+                'notes',
+                'isActive',
+                'updatedAt'
+              ])
+            )
+            ||
+            // Phase 4 atomic stock movement transaction coupled with a newly created StockMovement document
+            (
+              'lastMovementId' in incoming()
+              && isValidId(incoming().lastMovementId)
+              && incoming().quantityReceived == existing().quantityReceived
+              && incoming().quantitySold >= existing().quantitySold
+              && incoming().quantityExpired >= existing().quantityExpired
+              && incoming().quantityDamagedOrRemoved >= existing().quantityDamagedOrRemoved
+              && existsAfter(/databases/$(database)/documents/shops/$(shopId)/stockMovements/$(incoming().lastMovementId))
+              && isCoupledMovementDocValid(
+                shopId,
+                batchId,
+                existing(),
+                incoming(),
+                getAfter(/databases/$(database)/documents/shops/$(shopId)/stockMovements/$(incoming().lastMovementId)).data
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'quantityRemaining',
+                'quantitySold',
+                'quantityExpired',
+                'quantityDamagedOrRemoved',
+                'lastMovementId',
+                'updatedAt'
+              ])
+            )
+          );
+
+        // Prevent silent deletion of batches with remaining stock
+        allow delete: if isValidId(shopId)
+          && isValidId(batchId)
+          && isActiveShopMember(shopId)
+          && existing().quantityRemaining == 0;
+      }
+
+      // Stock Movements subcollection (append-only, immutable audit log)
+      match /stockMovements/{movementId} {
+        allow get: if isValidId(shopId) && isValidId(movementId) && isActiveShopMember(shopId);
+        allow list: if isValidId(shopId) && isActiveShopMember(shopId) && resource.data.shopId == shopId;
+
+        allow create: if isValidId(shopId)
+          && isValidId(movementId)
+          && isActiveShopMember(shopId)
+          && isValidStockMovement(incoming(), shopId, movementId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/shops/$(shopId)/products/$(incoming().productId))
+          && get(/databases/$(database)/documents/shops/$(shopId)/products/$(incoming().productId)).data.shopId == shopId
+          && (
+            (incoming().movementType != 'adjustment' && (!('expiredOverrideAuthorized' in incoming()) || incoming().expiredOverrideAuthorized == false))
+            || isShopOwner(shopId)
+          )
+          && (
+            (
+              incoming().movementType == 'customer_return'
+              && incoming().returnDisposition != 'restock'
+              && incoming().quantityAfter == incoming().quantityBefore
+              && (
+                !('batchId' in incoming())
+                || (
+                  exists(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId))
+                  && get(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId)).data.shopId == shopId
+                  && get(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId)).data.productId == incoming().productId
+                  && get(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId)).data.quantityRemaining == incoming().quantityBefore
+                )
+              )
+            )
+            ||
+            (
+              'batchId' in incoming()
+              && isValidId(incoming().batchId)
+              && exists(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId))
+              && existsAfter(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId))
+              && isCoupledBatchDocValid(
+                shopId,
+                movementId,
+                incoming(),
+                get(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId)).data,
+                getAfter(/databases/$(database)/documents/shops/$(shopId)/batches/$(incoming().batchId)).data
+              )
+            )
+          );
+
+        // Immutable audit trail: movements cannot be edited or deleted once recorded
+        allow update, delete: if false;
+      }
+    }
+  }
+}

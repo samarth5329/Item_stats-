@@ -9,12 +9,16 @@ interface MobileDrawerProps {
   open: boolean;
   onClose: () => void;
   unreadNotificationCount?: number;
+  shopName?: string;
+  userRoleLabel?: string;
 }
 
 export function MobileDrawer({
   open,
   onClose,
   unreadNotificationCount = 0,
+  shopName,
+  userRoleLabel,
 }: MobileDrawerProps) {
   const { t } = useTranslation();
 
@@ -52,6 +56,8 @@ export function MobileDrawer({
         </button>
         <Sidebar
           unreadNotificationCount={unreadNotificationCount}
+          shopName={shopName}
+          userRoleLabel={userRoleLabel}
           onNavigate={onClose}
         />
       </div>
@@ -61,7 +67,8 @@ export function MobileDrawer({
 
 export function BottomNav() {
   const { t } = useTranslation();
-  const primaryMobileItems = [NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[5]];
+  const primaryIds = new Set(['dashboard', 'inventory', 'expiryMonitor', 'settings']);
+  const primaryMobileItems = NAV_ITEMS.filter((item) => primaryIds.has(item.id));
 
   return (
     <nav

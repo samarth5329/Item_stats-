@@ -119,6 +119,30 @@ export function formatShopDisplayDate(
 }
 
 /**
+ * Formats a Date or ISO timestamp for display with shop-local time in Asia/Kolkata.
+ */
+export function formatShopDisplayDateTime(
+  input: Date | string,
+  locale: 'en' | 'kn' = 'en',
+  timeZone: string = SHOP_TIMEZONE
+): string {
+  const intlLocale = locale === 'kn' ? 'kn-IN' : 'en-IN';
+  const parsed = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(parsed.getTime())) {
+    return typeof input === 'string' ? input : '';
+  }
+  return new Intl.DateTimeFormat(intlLocale, {
+    timeZone,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(parsed);
+}
+
+/**
  * Calculates whole calendar days between two YYYY-MM-DD dates (toDateStr - fromDateStr).
  */
 export function diffCalendarDays(fromDateStr: string, toDateStr: string): number {

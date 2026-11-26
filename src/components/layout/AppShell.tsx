@@ -1,17 +1,32 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
+import { useAuth } from '@/src/context/AuthContext';
+import { useTranslation } from '@/src/i18n/LanguageContext';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNav, MobileDrawer } from './MobileNav';
 
 export function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { shop, member } = useAuth();
+  const { t } = useTranslation();
+
+  const roleLabel =
+    member?.role === 'manager'
+      ? t.app.managerRole
+      : member?.role === 'staff'
+      ? t.app.staffRole
+      : t.app.ownerRole;
 
   return (
     <div className="min-h-screen bg-[#F7F9F6] text-[#26382D] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-[260px] shrink-0 sticky top-0 h-screen">
-        <Sidebar unreadNotificationCount={0} />
+        <Sidebar
+          unreadNotificationCount={0}
+          shopName={shop?.name}
+          userRoleLabel={roleLabel}
+        />
       </aside>
 
       {/* Mobile Drawer */}
@@ -19,6 +34,8 @@ export function AppShell() {
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         unreadNotificationCount={0}
+        shopName={shop?.name}
+        userRoleLabel={roleLabel}
       />
 
       {/* Main Column */}

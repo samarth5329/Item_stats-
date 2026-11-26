@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Calendar, Check, ChevronDown, Globe, Menu, User } from 'lucide-react';
+import { Bell, Calendar, Check, ChevronDown, Globe, LogOut, Menu, Settings, User } from 'lucide-react';
+import { useAuth } from '@/src/context/AuthContext';
 import { useTranslation } from '@/src/i18n/LanguageContext';
 import { formatShopDisplayDate } from '@/src/utils/date';
 import { NAV_ITEMS } from './navItems';
@@ -11,31 +12,38 @@ interface HeaderProps {
 }
 
 export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: HeaderProps) {
-  const { language, setLanguage, t } = useTranslation();
+  const { language, t } = useTranslation();
+  const { userProfile, shop, setLanguageWithSync, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   const currentNavItem = NAV_ITEMS.find((item) =>
     item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path)
   );
   const pageTitle = currentNavItem ? t.nav[currentNavItem.id] : t.app.name;
   const formattedToday = formatShopDisplayDate(new Date(), language);
+  const displayName = userProfile?.displayName || shop?.ownerName || t.app.shopOwnerDefault;
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
       if (langMenuRef.current && !langMenuRef.current.contains(event.target as Node)) {
         setLangMenuOpen(false);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
+      }
     }
-    if (langMenuOpen) {
+    if (langMenuOpen || profileMenuOpen) {
       document.addEventListener('mousedown', handleOutsideClick);
     }
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
     };
-  }, [langMenuOpen]);
+  }, [langMenuOpen, profileMenuOpen]);
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[#E4ECE5] bg-white px-4 sm:px-6 lg:px-8">
@@ -89,7 +97,7 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
                 role="option"
                 aria-selected={language === 'en'}
                 onClick={() => {
-                  setLanguage('en');
+                  void setLanguageWithSync('en');
                   setLangMenuOpen(false);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
@@ -106,7 +114,7 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
                 role="option"
                 aria-selected={language === 'kn'}
                 onClick={() => {
-                  setLanguage('kn');
+                  void setLanguageWithSync('kn');
                   setLangMenuOpen(false);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
@@ -137,20 +145,51 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
           )}
         </button>
 
-        {/* User Profile Button */}
-        <button
-          type="button"
-          onClick={() => navigate('/settings')}
-          aria-label={t.nav.settings}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E4ECE5] bg-white px-2.5 text-sm font-medium text-[#26382D] hover:bg-[#F7F9F6] transition-colors shrink-0"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EAF3E5] text-[#315F43]">
-            <User className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="hidden sm:inline text-xs font-medium text-[#26382D] whitespace-nowrap">
-            {t.app.shopOwnerDefault}
-          </span>
-        </button>
+        {/* User Profile Dropdown */}
+        <div className="relative" ref={profileMenuRef}>
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen((prev) => !prev)}
+            aria-expanded={profileMenuOpen}
+            aria-label={t.nav.settings}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E4ECE5] bg-white px-2.5 text-sm font-medium text-[#26382D] hover:bg-[#F7F9F6] transition-colors shrink-0"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EAF3E5] text-[#315F43]">
+              <User className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="hidden sm:inline text-xs font-medium text-[#26382D] whitespace-nowrap max-w-[120px] truncate">
+              {displayName}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-[#7C8A80] hidden sm:inline" aria-hidden="true" />
+          </button>
+
+          {profileMenuOpen && (
+            <div className="absolute right-0 mt-2 w-48 rounded-xl border border-[#E4ECE5] bg-white p-1.5 shadow-lg z-30">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  navigate('/settings');
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium text-[#26382D] hover:bg-[#F7F9F6] transition-colors"
+              >
+                <Settings className="h-4 w-4 text-[#4C8A5D]" aria-hidden="true" />
+                <span>{t.nav.settings}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  void logout();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium text-[#B91C1C] hover:bg-[#FEE2E2]/60 transition-colors"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t.actions.logout}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -7,13 +7,16 @@ export type ExpiryStatus = 'fresh' | 'expiring_soon' | 'expiring_today' | 'expir
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export type MovementType =
-  | 'received'
-  | 'sold'
-  | 'expired'
+  | 'sale'
   | 'damaged'
-  | 'removed'
-  | 'returned'
+  | 'expired_removal'
+  | 'supplier_return'
+  | 'customer_return'
   | 'adjustment';
+
+export type ReturnDisposition = 'restock' | 'damaged_unsellable' | 'quarantine';
+
+export type AdjustmentDirection = 'increase' | 'decrease';
 
 export interface UserProfile {
   uid: string;
@@ -73,6 +76,7 @@ export interface Product {
   imageUrl?: string;
   defaultPurchasePrice?: number;
   defaultSellingPrice?: number;
+  minStockThreshold?: number;
   supplier?: string;
   isActive: boolean;
   createdAt: string;
@@ -96,6 +100,7 @@ export interface Batch {
   supplier?: string;
   storageLocation?: string;
   notes?: string;
+  lastMovementId?: string;
   reviewedAt?: string;
   discountNote?: string;
   isActive: boolean;
@@ -107,13 +112,27 @@ export interface StockMovement {
   id: string;
   shopId: string;
   productId: string;
-  batchId: string;
-  type: MovementType;
+  productName: string;
+  batchId?: string;
+  batchNumber?: string;
+  movementType: MovementType;
+  adjustmentType?: AdjustmentDirection;
   quantity: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  unit: string;
+  date: string; // YYYY-MM-DD in shop-local calendar date
   reason?: string;
-  recordedByUid: string;
-  recordedByName?: string;
-  recordedAt: string;
+  notes?: string;
+  supplier?: string;
+  sellingPricePerUnit?: number;
+  returnCondition?: string;
+  returnDisposition?: ReturnDisposition;
+  expiredOverrideAuthorized?: boolean;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: string;
+  idempotencyKey: string;
 }
 
 export type NotificationType =
