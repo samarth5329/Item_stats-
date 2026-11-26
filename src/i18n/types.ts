@@ -1,0 +1,142 @@
+export interface TranslationDictionary {
+  app: {
+    name: string;
+    tagline: string;
+    reduceWasteTitle: string;
+    reduceWasteBody: string;
+    openMenu: string;
+    closeMenu: string;
+    shopOwnerDefault: string;
+    defaultShopName: string;
+    ownerRole: string;
+    languageLabel: string;
+    english: string;
+    kannada: string;
+  };
+  nav: {
+    dashboard: string;
+    inventory: string;
+    expiryMonitor: string;
+    notifications: string;
+    insights: string;
+    settings: string;
+  };
+  greetings: {
+    morning: string;
+    afternoon: string;
+    evening: string;
+    subtitle: string;
+  };
+  actions: {
+    addProduct: string;
+    addProductSub: string;
+    checkExpiry: string;
+    checkExpirySub: string;
+    viewAll: string;
+    accept: string;
+    markReviewed: string;
+    dismiss: string;
+    markSold: string;
+    view: string;
+    edit: string;
+    delete: string;
+    goToSettings: string;
+    goToDashboard: string;
+  };
+  summary: {
+    products: string;
+    productsSub: string;
+    totalStock: string;
+    totalStockSub: string;
+    freshStock: string;
+    expiringSoon: string;
+    expiredStock: string;
+    estimatedLoss: string;
+    estimatedLossSub: string;
+    noCostData: string;
+  };
+  dashboard: {
+    expiryRemindersTitle: string;
+    nextNDays: string;
+    inventoryOverviewTitle: string;
+    totalStockLabel: string;
+    smartRecommendationTitle: string;
+    inventorySectionTitle: string;
+    firebasePendingTitle: string;
+    firebasePendingBody: string;
+    emptyReminders: string;
+    emptyRecommendations: string;
+    emptyInventory: string;
+    emptyInventorySub: string;
+  };
+  status: {
+    fresh: string;
+    expiringSoon: string;
+    expiringToday: string;
+    expired: string;
+    inStock: string;
+    lowStock: string;
+    outOfStock: string;
+    connected: string;
+    pendingSetup: string;
+  };
+  filters: {
+    searchPlaceholder: string;
+    allCategories: string;
+    allStatuses: string;
+    sortEarliestExpiry: string;
+    sortNameAsc: string;
+    sortStockHigh: string;
+    all: string;
+    unread: string;
+    read: string;
+    withinDays: string;
+    daysUnit: string;
+  };
+  table: {
+    product: string;
+    category: string;
+    totalStock: string;
+    earliestExpiry: string;
+    status: string;
+    actions: string;
+    remainingQty: string;
+    expiryDate: string;
+    daysRemaining: string;
+    purchaseCost: string;
+  };
+  pages: {
+    inventorySubtitle: string;
+    expiryMonitorSubtitle: string;
+    notificationsSubtitle: string;
+    notificationsEmpty: string;
+    notificationsEmptySub: string;
+    insightsSubtitle: string;
+    insightsEmpty: string;
+    insightsEmptySub: string;
+    settingsSubtitle: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+  };
+  settings: {
+    shopProfileTitle: string;
+    shopProfileDesc: string;
+    shopNameLabel: string;
+    ownerNameLabel: string;
+    emailLabel: string;
+    languageTitle: string;
+    languageDesc: string;
+    expiryRulesTitle: string;
+    expiryRulesDesc: string;
+    warningPeriodLabel: string;
+    reminderTimeLabel: string;
+    timezoneLabel: string;
+    inventoryPrefsTitle: string;
+    currencyLabel: string;
+    lowStockThresholdLabel: string;
+    firebaseStatusTitle: string;
+    firebaseStatusDesc: string;
+    missingConfigLabel: string;
+    phase1Note: string;
+  };
+}

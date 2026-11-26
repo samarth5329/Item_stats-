@@ -1,0 +1,6 @@
+{
+  "name": "FoodWise",
+  "description": "Smart Retail Inventory, Expiry Monitoring & Food Waste Reduction",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

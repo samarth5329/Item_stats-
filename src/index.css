@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --fw-forest: #315F43;
+    --fw-primary: #4C8A5D;
+    --fw-light-green: #EAF3E5;
+    --fw-bg: #F7F9F6;
+    --fw-card: #FFFFFF;
+    --fw-text: #26382D;
+    --fw-text-secondary: #7C8A80;
+    --fw-border: #E4ECE5;
+    --fw-amber-bg: #FEF3C7;
+    --fw-amber-text: #B45309;
+    --fw-red-bg: #FEE2E2;
+    --fw-red-text: #B91C1C;
+  }
+
+  html {
+    font-family: 'DM Sans', 'Noto Sans Kannada', system-ui, -apple-system, sans-serif;
+    color: var(--fw-text);
+    background-color: var(--fw-bg);
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Kannada', system-ui, sans-serif;
+  }
+
+  .font-mono-nums {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #4C8A5D;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
