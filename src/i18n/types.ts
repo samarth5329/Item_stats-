@@ -468,4 +468,24 @@ export interface TranslationDictionary {
       genericError: string;
     };
   };
+  notificationsCenter: {
+    markAllAsRead: string;
+    markAsRead: string;
+    filterAll: string;
+    filterUnread: string;
+    filterExpiry: string;
+    filterExpired: string;
+    filterLowStock: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    types: {
+      expiry_5_days: string;
+      expiry_3_days: string;
+      expiry_1_day: string;
+      expiry_today: string;
+      expired: string;
+      low_stock: string;
+      system: string;
+    };
+  };
 }

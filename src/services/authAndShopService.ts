@@ -419,6 +419,39 @@ export interface UpdateShopProfileInput {
   address?: string;
 }
 
+export async function updateShopSettingsDoc(
+  shopId: string,
+  settings: Partial<ShopSettings>
+): Promise<Shop> {
+  const { db } = requireServices();
+  const path = `shops/${shopId}`;
+  const shopRef = doc(db, 'shops', shopId);
+  try {
+    const snap = await getDoc(shopRef);
+    if (!snap.exists()) {
+      throw new Error('Shop does not exist.');
+    }
+    const currentSettings = (snap.data().settings ?? createDefaultShopSettings()) as ShopSettings;
+    const newSettings: ShopSettings = {
+      ...currentSettings,
+      ...settings,
+    };
+
+    await updateDoc(shopRef, {
+      settings: newSettings,
+      updatedAt: serverTimestamp(),
+    });
+
+    const updatedSnap = await getDoc(shopRef);
+    return mapShopSnapshot(
+      updatedSnap.id,
+      (updatedSnap.data() ?? {}) as Record<string, unknown>
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateShopProfileDoc(input: UpdateShopProfileInput): Promise<Shop> {
   const { db } = requireServices();
   const path = `shops/${input.shopId}`;
@@ -452,3 +485,4 @@ export async function updateShopProfileDoc(input: UpdateShopProfileInput): Promi
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+

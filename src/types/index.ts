@@ -141,6 +141,7 @@ export type NotificationType =
   | 'expiry_1_day'
   | 'expiry_today'
   | 'expired'
+  | 'expired_stock'
   | 'low_stock'
   | 'system';
 
@@ -149,12 +150,15 @@ export interface NotificationItem {
   shopId: string;
   productId?: string;
   batchId?: string;
+  batchNumber?: string;
   type: NotificationType;
   dedupeKey: string;
   title: string;
   message: string;
   expiryDate?: string;
   remainingQuantity?: number;
+  unit?: string;
+  estimatedLoss?: number;
   isRead: boolean;
   isDismissed: boolean;
   createdAt: string;

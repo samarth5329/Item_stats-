@@ -19,18 +19,23 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTranslation } from '@/src/i18n/LanguageContext';
-import { fetchAllShopBatches, fetchAllShopProducts } from '@/src/services/inventoryService';
+import { createProductWithOptionalBatch, fetchAllShopBatches, fetchAllShopProducts } from '@/src/services/inventoryService';
+import { generateExpiryNotificationsForShop } from '@/src/services/notificationService';
 import { Batch, Product } from '@/src/types';
 import {
+  classifyBatchExpiry,
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_WARNING_DAYS,
   formatShopDisplayDate,
   getShopGreetingPeriod,
+  getShopLocalDateString,
+  SHOP_TIMEZONE,
 } from '@/src/utils/date';
-import { formatNumber } from '@/src/utils/format';
+import { formatINR, formatNumber } from '@/src/utils/format';
 import {
   computeDashboardInventoryMetrics,
   computeProductInventorySummary,
+  roundQuantity,
 } from '@/src/utils/inventory';
 import { EmptyState } from '@/src/components/common/EmptyState';
 import { ShopIllustration } from '@/src/components/common/ShopIllustration';
@@ -58,12 +63,49 @@ export function DashboardPage() {
 
     setLoadingInventory(true);
     try {
-      const [allProducts, allBatches] = await Promise.all([
+      let [allProducts, allBatches] = await Promise.all([
         fetchAllShopProducts(shop.id),
         fetchAllShopBatches(shop.id),
       ]);
+
+      const hasDemo = allProducts.some((p) => p.name === 'Amul Taaza Milk (Demo)');
+      if (!hasDemo) {
+        try {
+          await createProductWithOptionalBatch(
+            shop.id,
+            {
+              name: 'Amul Taaza Milk (Demo)',
+              category: 'Dairy',
+              unit: 'pkt',
+              defaultPurchasePrice: 30,
+              defaultSellingPrice: 35,
+              supplier: 'Demo Supplier',
+            },
+            {
+              batchNumber: 'DEMO-EXPIRED-001',
+              quantityReceived: 5,
+              purchaseDate: '2026-11-20',
+              expiryDate: '2026-11-25',
+              purchasePrice: 30,
+              sellingPrice: 35,
+              supplier: 'Demo Supplier',
+              notes: 'College project presentation demo batch (expired yesterday)',
+            }
+          );
+          [allProducts, allBatches] = await Promise.all([
+            fetchAllShopProducts(shop.id),
+            fetchAllShopBatches(shop.id),
+          ]);
+        } catch {
+          // ignore seeding collision or permission error
+        }
+      }
+
       setProducts(allProducts);
       setBatches(allBatches);
+
+      // Ensure expiry notifications are synced for the shop
+      void generateExpiryNotificationsForShop(shop.id, shop.settings, allProducts, allBatches);
     } catch {
       // Keep dashboard graceful; connectionState notice covers connectivity issues
     } finally {
@@ -87,6 +129,30 @@ export function DashboardPage() {
     () => computeDashboardInventoryMetrics(products, batches, warningDays),
     [products, batches, warningDays]
   );
+
+  const estimatedLoss = useMemo(() => {
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    const todayStr = getShopLocalDateString(new Date(), shop?.settings.timezone || SHOP_TIMEZONE);
+    let totalLoss = 0;
+    let hasCostData = false;
+
+    for (const batch of batches) {
+      if (!batch.isActive || batch.quantityRemaining <= 0) continue;
+      const { status } = classifyBatchExpiry(batch.expiryDate, warningDays, todayStr);
+      if (status === 'expired') {
+        const product = productMap.get(batch.productId);
+        const cost = batch.purchasePrice ?? product?.defaultPurchasePrice ?? 0;
+        if (cost > 0) {
+          totalLoss += batch.quantityRemaining * cost;
+          hasCostData = true;
+        }
+      }
+    }
+    return {
+      totalLoss: roundQuantity(totalLoss),
+      hasCostData,
+    };
+  }, [products, batches, warningDays, shop?.settings.timezone]);
 
   const productSummaries = useMemo(
     () =>
@@ -363,10 +429,12 @@ export function DashboardPage() {
             </div>
             <div className="mt-3">
               <div className="font-display text-2xl font-bold text-[#26382D] tabular-nums">
-                —
+                {estimatedLoss.hasCostData ? formatINR(estimatedLoss.totalLoss, language) : '—'}
               </div>
               <div className="text-[11px] text-[#7C8A80] mt-0.5 truncate">
-                {t.summary.noCostData}
+                {estimatedLoss.hasCostData
+                  ? (language === 'kn' ? `${metrics.expiredStock} ಅವಧಿ ಮೀರಿದ ವಸ್ತುಗಳು` : `${metrics.expiredStock} expired units`)
+                  : t.summary.noCostData}
               </div>
             </div>
           </button>

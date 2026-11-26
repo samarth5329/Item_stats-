@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Bell,
   CheckCircle2,
   Clock,
   Database,
@@ -24,7 +25,7 @@ import {
   firebaseMissingConfigKeys,
   firebaseProjectId,
 } from '@/src/config/firebase';
-import { requestPasswordReset, updateShopProfileDoc } from '@/src/services/authAndShopService';
+import { requestPasswordReset, updateShopProfileDoc, updateShopSettingsDoc } from '@/src/services/authAndShopService';
 import { mapFirebaseErrorToKey } from '@/src/services/firestoreErrors';
 
 export function SettingsPage() {
@@ -441,6 +442,115 @@ export function SettingsPage() {
           </dl>
         </section>
       </div>
+
+      {/* Notification Preferences */}
+      <section className="rounded-2xl border border-[#E4ECE5] bg-white p-5 sm:p-6">
+        <div className="flex items-start gap-3 pb-4 border-b border-[#E4ECE5]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3E5] text-[#315F43]">
+            <Bell className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#26382D]">
+              Notification & Expiry Preferences
+            </h2>
+            <p className="text-xs sm:text-sm text-[#7C8A80] mt-0.5">
+              Configure reminder thresholds, in-app alerts, and push notification preferences.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-4">
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F9F6] p-4">
+            <div>
+              <p className="text-sm font-semibold text-[#26382D]">Enable In-App Expiry Notifications</p>
+              <p className="text-xs text-[#7C8A80]">Receive daily automated expiry alerts in the Notification Center.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={shop?.settings.enableInAppNotifications ?? true}
+              onChange={async (e) => {
+                if (!shop) return;
+                try {
+                  const updated = await updateShopSettingsDoc(shop.id, {
+                    enableInAppNotifications: e.target.checked,
+                  });
+                  setUpdatedShop(updated);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D]"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F9F6] p-4">
+            <div>
+              <p className="text-sm font-semibold text-[#26382D]">Enable Push Notifications (FCM)</p>
+              <p className="text-xs text-[#7C8A80]">Allow browser push notifications for urgent near-expiry items.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={shop?.settings.enablePushNotifications ?? false}
+              onChange={async (e) => {
+                if (!shop) return;
+                const checked = e.target.checked;
+                if (checked && 'Notification' in window) {
+                  try {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') {
+                      alert('Notification permission was denied by browser.');
+                      return;
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }
+                try {
+                  const updated = await updateShopSettingsDoc(shop.id, {
+                    enablePushNotifications: checked,
+                  });
+                  setUpdatedShop(updated);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="warning-period-days" className="block text-xs font-semibold text-[#26382D] mb-1.5">
+                Expiry Warning Threshold (Days)
+              </label>
+              <select
+                id="warning-period-days"
+                value={shop?.settings.warningPeriodDays ?? 5}
+                onChange={async (e) => {
+                  if (!shop) return;
+                  const val = Number(e.target.value);
+                  try {
+                    const updated = await updateShopSettingsDoc(shop.id, {
+                      warningPeriodDays: val,
+                    });
+                    setUpdatedShop(updated);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
+              >
+                <option value={1}>1 Day</option>
+                <option value={3}>3 Days</option>
+                <option value={5}>5 Days (Recommended)</option>
+                <option value={7}>7 Days</option>
+                <option value={14}>14 Days</option>
+                <option value={30}>30 Days</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Account & Security */}
       <section className="rounded-2xl border border-[#E4ECE5] bg-white p-5 sm:p-6">
