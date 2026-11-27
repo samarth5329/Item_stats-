@@ -218,7 +218,14 @@ export interface TranslationDictionary {
     duplicateBarcodeTitle: string;
     duplicateBarcodeBody: string;
     addBatchToExistingButton: string;
+    viewExistingProductButton: string;
     scanBarcodeButton: string;
+    lookupProductButton: string;
+    lookupLoading: string;
+    lookupFound: string;
+    lookupNotFound: string;
+    lookupError: string;
+    lookupInvalidBarcode: string;
     enterManuallyButton: string;
     scannerTitle: string;
     scannerInstruction: string;

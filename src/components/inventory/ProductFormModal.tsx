@@ -1,10 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  CheckCircle2,
+  ExternalLink,
   Loader2,
   PackagePlus,
   Plus,
   ScanBarcode,
+  Search,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
@@ -15,8 +19,15 @@ import {
   findDuplicateBarcodeProduct,
   updateShopProduct,
 } from '@/src/services/inventoryService';
+import { lookupProductByBarcode } from '@/src/services/barcodeLookupService';
 import { mapFirebaseErrorToKey } from '@/src/services/firestoreErrors';
 import { Batch, Product } from '@/src/types';
+import {
+  AutoFillFieldKey,
+  isValidBarcodeInput,
+  mergeAutoFillWithDraft,
+  normalizeBarcodeInput,
+} from '@/src/utils/barcodeLookup';
 import { DEFAULT_LOW_STOCK_THRESHOLD, getShopLocalDateString } from '@/src/utils/date';
 import {
   BatchValidationErrors,
@@ -58,6 +69,7 @@ export function ProductFormModal({
 }: ProductFormModalProps) {
   const { shop } = useAuth();
   const { t } = useTranslation();
+  const navigate = useNavigate();
 
   const isEdit = Boolean(editingProduct);
 
@@ -102,14 +114,42 @@ export function ProductFormModal({
   // UI state
   const [scannerOpen, setScannerOpen] = useState(false);
   const [duplicateProduct, setDuplicateProduct] = useState<Product | null>(null);
+  const [lookupStatus, setLookupStatus] = useState<
+    'idle' | 'loading' | 'found' | 'not_found' | 'error' | 'invalid'
+  >('idle');
   const [productErrors, setProductErrors] = useState<ProductValidationErrors>({});
   const [batchErrors, setBatchErrors] = useState<BatchValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const dirtyFieldsRef = useRef<Set<AutoFillFieldKey>>(new Set());
+  const lookupRequestIdRef = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  const latestDraftRef = useRef({
+    name,
+    brand,
+    category,
+    packageSize,
+    unit,
+    imageUrl,
+  });
+  latestDraftRef.current = {
+    name,
+    brand,
+    category,
+    packageSize,
+    unit,
+    imageUrl,
+  };
+
   useEffect(() => {
     if (!open) return;
 
+    dirtyFieldsRef.current.clear();
+    lookupRequestIdRef.current += 1;
+    setLookupStatus('idle');
     setProductErrors({});
     setBatchErrors({});
     setSubmitError(null);
@@ -174,33 +214,124 @@ export function ProductFormModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, scannerOpen, saving, onClose]);
 
-  async function checkBarcodeDuplicate(candidate: string) {
-    const clean = candidate.trim();
-    if (!clean) {
+  const checkBarcodeDuplicate = useCallback(
+    async (candidate: string) => {
+      const clean = candidate.trim();
+      if (!clean) {
+        setDuplicateProduct(null);
+        return null;
+      }
+
+      const localMatch = existingProducts.find(
+        (p) => p.barcode?.trim() === clean && p.id !== editingProduct?.id
+      );
+      if (localMatch) {
+        setDuplicateProduct(localMatch);
+        return localMatch;
+      }
+
+      if (shop?.id) {
+        try {
+          const remoteMatch = await findDuplicateBarcodeProduct(
+            shop.id,
+            clean,
+            editingProduct?.id
+          );
+          setDuplicateProduct(remoteMatch);
+          return remoteMatch;
+        } catch {
+          // Fallback smoothly; create/update enforces again before saving
+        }
+      }
       setDuplicateProduct(null);
       return null;
-    }
+    },
+    [existingProducts, editingProduct?.id, shop?.id]
+  );
 
-    const localMatch = existingProducts.find(
-      (p) => p.barcode?.trim() === clean && p.id !== editingProduct?.id
-    );
-    if (localMatch) {
-      setDuplicateProduct(localMatch);
-      return localMatch;
-    }
-
-    if (shop?.id) {
-      try {
-        const remoteMatch = await findDuplicateBarcodeProduct(shop.id, clean, editingProduct?.id);
-        setDuplicateProduct(remoteMatch);
-        return remoteMatch;
-      } catch {
-        // Fallback smoothly; create/update enforces again before saving
+  const runBarcodeLookup = useCallback(
+    async (candidateBarcode: string) => {
+      const cleanBarcode = normalizeBarcodeInput(candidateBarcode);
+      if (!isValidBarcodeInput(cleanBarcode)) {
+        setLookupStatus('invalid');
+        return;
       }
-    }
-    setDuplicateProduct(null);
-    return null;
-  }
+
+      const requestId = ++lookupRequestIdRef.current;
+      setLookupStatus('loading');
+
+      const matchedDuplicate = await checkBarcodeDuplicate(cleanBarcode);
+      if (!openRef.current || requestId !== lookupRequestIdRef.current) return;
+
+      if (matchedDuplicate) {
+        setLookupStatus('idle');
+        return;
+      }
+
+      const result = await lookupProductByBarcode(
+        cleanBarcode,
+        categoryOptions,
+        unitOptions
+      );
+      if (!openRef.current || requestId !== lookupRequestIdRef.current) return;
+
+      if (result.status === 'invalid_barcode') {
+        setLookupStatus('invalid');
+        return;
+      }
+
+      if (result.status === 'error') {
+        setLookupStatus('error');
+        return;
+      }
+
+      if (result.status === 'not_found') {
+        setLookupStatus('not_found');
+        return;
+      }
+
+      const { nextValues, appliedFields } = mergeAutoFillWithDraft(
+        latestDraftRef.current,
+        result.data,
+        dirtyFieldsRef.current,
+        { fillEmptyOnly: isEdit }
+      );
+
+      if (appliedFields.includes('name')) setName(nextValues.name);
+      if (appliedFields.includes('brand')) setBrand(nextValues.brand);
+      if (appliedFields.includes('category')) setCategory(nextValues.category);
+      if (appliedFields.includes('packageSize')) setPackageSize(nextValues.packageSize);
+      if (appliedFields.includes('unit')) setUnit(nextValues.unit);
+      if (appliedFields.includes('imageUrl')) setImageUrl(nextValues.imageUrl);
+
+      if (appliedFields.length > 0) {
+        setProductErrors((prev) => {
+          const updated = { ...prev };
+          for (const field of appliedFields) {
+            delete updated[field];
+          }
+          return updated;
+        });
+      }
+
+      setLookupStatus('found');
+    },
+    [categoryOptions, unitOptions, checkBarcodeDuplicate, isEdit]
+  );
+
+  const handleBarcodeDetected = useCallback(
+    (detected: string) => {
+      const clean = normalizeBarcodeInput(detected);
+      setBarcode(clean);
+      setScannerOpen(false);
+      void runBarcodeLookup(clean);
+    },
+    [runBarcodeLookup]
+  );
+
+  const handleScannerClose = useCallback(() => {
+    setScannerOpen(false);
+  }, []);
 
   function mapValidationError(code?: string): string | undefined {
     if (!code) return undefined;
@@ -406,25 +537,41 @@ export function ProductFormModal({
                     </p>
                   </div>
                 </div>
-                {onSwitchToAddBatch && !isEdit && (
-                  <button
-                    type="button"
-                    onClick={() => onSwitchToAddBatch(duplicateProduct)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#315F43] px-3.5 text-xs font-semibold text-white hover:bg-[#274D36] transition-colors"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {t.inventory.addBatchToExistingButton.replace(
-                        '{name}',
-                        duplicateProduct.name
-                      )}
-                    </span>
-                  </button>
-                )}
+                {(onSwitchToAddBatch && !isEdit) || duplicateProduct ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onSwitchToAddBatch && !isEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onSwitchToAddBatch(duplicateProduct)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#315F43] px-3.5 text-xs font-semibold text-white hover:bg-[#274D36] transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {t.inventory.addBatchToExistingButton.replace(
+                            '{name}',
+                            duplicateProduct.name
+                          )}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = duplicateProduct.id;
+                        onClose();
+                        navigate(`/inventory/${targetId}`);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#C9DBC9] bg-white px-3.5 text-xs font-semibold text-[#315F43] hover:bg-[#F7F9F6] transition-colors"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.inventory.viewExistingProductButton}</span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
             )}
 
-            {/* Barcode Row + Scan Trigger */}
+            {/* Barcode Row + Scan & Lookup Triggers */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label
@@ -442,22 +589,73 @@ export function ProductFormModal({
                     value={barcode}
                     onChange={(e) => {
                       setBarcode(e.target.value);
+                      lookupRequestIdRef.current += 1;
+                      if (lookupStatus !== 'idle') setLookupStatus('idle');
                       if (duplicateProduct) setDuplicateProduct(null);
                     }}
                     onBlur={(e) => void checkBarcodeDuplicate(e.target.value)}
                     placeholder={t.inventory.barcodePlaceholder}
                     className="h-10 flex-1 rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm font-mono-nums text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                   />
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setScannerOpen(true)}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#C9DBC9] bg-[#EAF3E5] px-4 text-xs sm:text-sm font-semibold text-[#315F43] hover:bg-[#DCEBD4] transition-colors whitespace-nowrap"
-                  >
-                    <ScanBarcode className="h-4 w-4" aria-hidden="true" />
-                    <span>{t.inventory.scanBarcodeButton}</span>
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={saving || lookupStatus === 'loading' || barcode.trim().length === 0}
+                      onClick={() => void runBarcodeLookup(barcode)}
+                      className="inline-flex h-10 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE5] bg-white px-3.5 text-xs sm:text-sm font-semibold text-[#26382D] hover:bg-[#F7F9F6] disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      {lookupStatus === 'loading' ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-[#315F43]" aria-hidden="true" />
+                      ) : (
+                        <Search className="h-4 w-4 text-[#4C8A5D]" aria-hidden="true" />
+                      )}
+                      <span>{t.inventory.lookupProductButton}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setScannerOpen(true)}
+                      className="inline-flex h-10 flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl border border-[#C9DBC9] bg-[#EAF3E5] px-4 text-xs sm:text-sm font-semibold text-[#315F43] hover:bg-[#DCEBD4] transition-colors whitespace-nowrap"
+                    >
+                      <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+                      <span>{t.inventory.scanBarcodeButton}</span>
+                    </button>
+                  </div>
                 </div>
+                {lookupStatus !== 'idle' && !duplicateProduct && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`mt-2 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                      lookupStatus === 'loading'
+                        ? 'border border-[#C9DBC9] bg-[#EAF3E5]/70 text-[#315F43]'
+                        : lookupStatus === 'found'
+                          ? 'border border-[#BBF7D0] bg-[#DCFCE7]/70 text-[#166534]'
+                          : lookupStatus === 'not_found'
+                            ? 'border border-[#E4ECE5] bg-[#F7F9F6] text-[#54675A]'
+                            : 'border border-[#FCD34D] bg-[#FEF3C7]/70 text-[#92400E]'
+                    }`}
+                  >
+                    {lookupStatus === 'loading' ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : lookupStatus === 'found' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lookupStatus === 'loading'
+                        ? t.inventory.lookupLoading
+                        : lookupStatus === 'found'
+                          ? t.inventory.lookupFound
+                          : lookupStatus === 'not_found'
+                            ? t.inventory.lookupNotFound
+                            : lookupStatus === 'invalid'
+                              ? t.inventory.lookupInvalidBarcode
+                              : t.inventory.lookupError}
+                    </span>
+                  </div>
+                )}
                 {productErrors.barcode && (
                   <p className="mt-1 text-xs text-[#B91C1C]">
                     {mapValidationError(productErrors.barcode)}
@@ -480,7 +678,10 @@ export function ProductFormModal({
                   maxLength={120}
                   disabled={saving}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('name');
+                    setName(e.target.value);
+                  }}
                   placeholder={t.inventory.productNamePlaceholder}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 />
@@ -503,7 +704,10 @@ export function ProductFormModal({
                   id="product-category"
                   disabled={saving}
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('category');
+                    setCategory(e.target.value);
+                  }}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 >
                   {categoryOptions.map((cat) => (
@@ -531,7 +735,10 @@ export function ProductFormModal({
                   id="product-unit"
                   disabled={saving}
                   value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('unit');
+                    setUnit(e.target.value);
+                  }}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 >
                   {unitOptions.map((u) => (
@@ -561,7 +768,10 @@ export function ProductFormModal({
                   maxLength={80}
                   disabled={saving}
                   value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('brand');
+                    setBrand(e.target.value);
+                  }}
                   placeholder={t.inventory.brandPlaceholder}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 />
@@ -581,7 +791,10 @@ export function ProductFormModal({
                   maxLength={40}
                   disabled={saving}
                   value={packageSize}
-                  onChange={(e) => setPackageSize(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('packageSize');
+                    setPackageSize(e.target.value);
+                  }}
                   placeholder={t.inventory.packageSizePlaceholder}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 />
@@ -680,7 +893,10 @@ export function ProductFormModal({
                   maxLength={500}
                   disabled={saving}
                   value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
+                  onChange={(e) => {
+                    dirtyFieldsRef.current.add('imageUrl');
+                    setImageUrl(e.target.value);
+                  }}
                   placeholder={t.inventory.imageUrlPlaceholder}
                   className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
                 />
@@ -885,12 +1101,8 @@ export function ProductFormModal({
       <BarcodeScannerModal
         open={scannerOpen}
         initialBarcode={barcode}
-        onDetected={(detected) => {
-          setBarcode(detected);
-          setScannerOpen(false);
-          void checkBarcodeDuplicate(detected);
-        }}
-        onClose={() => setScannerOpen(false)}
+        onDetected={handleBarcodeDetected}
+        onClose={handleScannerClose}
       />
     </>
   );
