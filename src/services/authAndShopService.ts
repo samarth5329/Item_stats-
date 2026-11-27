@@ -2,6 +2,7 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -219,12 +220,31 @@ export async function loginUserWithGoogle(preferredLanguage: Language): Promise<
   user: User;
   profile: UserProfile;
 }> {
-  if (Capacitor.isNativePlatform()) {
-    const webViewErr = new Error('Google popup sign-in is unavailable in Android WebView.');
-    (webViewErr as { code?: string }).code = 'auth/android-webview-google-unsupported';
-    throw webViewErr;
-  }
   const { auth } = requireServices();
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      const idToken = result.credential?.idToken;
+      if (!idToken) {
+        throw new Error('Google sign-in did not return a valid ID token.');
+      }
+      const googleProvider = GoogleAuthProvider.credential(idToken);
+      const firebaseCredential = await signInWithCredential(auth, googleProvider);
+      const profile = await ensureUserProfileDoc(firebaseCredential.user, preferredLanguage);
+      return { user: firebaseCredential.user, profile };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('Canceled') || msg.includes('cancelled') || msg.includes('sign_in_canceled')) {
+        const cancelErr = new Error('Google sign-in was cancelled.');
+        (cancelErr as { code?: string }).code = 'auth/popup-closed-by-user';
+        throw cancelErr;
+      }
+      throw err;
+    }
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const credential = await signInWithPopup(auth, provider);
