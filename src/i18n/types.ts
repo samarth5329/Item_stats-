@@ -69,11 +69,13 @@ export interface TranslationDictionary {
     expiredStock: string;
     estimatedLoss: string;
     estimatedLossSub: string;
+    expiredUnitsSub: string;
     noCostData: string;
   };
   dashboard: {
     expiryRemindersTitle: string;
     nextNDays: string;
+    nextNDaysCount: string;
     inventoryOverviewTitle: string;
     totalStockLabel: string;
     smartRecommendationTitle: string;
@@ -418,6 +420,20 @@ export interface TranslationDictionary {
     accountTitle: string;
     accountDesc: string;
     resetEmailSent: string;
+    notificationPrefsTitle: string;
+    notificationPrefsDesc: string;
+    enableInAppTitle: string;
+    enableInAppDesc: string;
+    enablePushTitle: string;
+    enablePushDesc: string;
+    warningThresholdLabel: string;
+    ownerOnlySettingsHint: string;
+    prefsSavedSuccess: string;
+    pushPermissionDenied: string;
+    pushUnsupportedBrowser: string;
+    warningDayOptionSingular: string;
+    warningDayOptionPlural: string;
+    warningDayOptionRecommended: string;
   };
   auth: {
     loadingSession: string;
@@ -478,6 +494,14 @@ export interface TranslationDictionary {
     filterLowStock: string;
     emptyTitle: string;
     emptyDesc: string;
+    checking: string;
+    loadError: string;
+    unreadLabel: string;
+    batchLabel: string;
+    stockLabel: string;
+    expiresLabel: string;
+    estLossLabel: string;
+    viewProductDetails: string;
     types: {
       expiry_5_days: string;
       expiry_3_days: string;
@@ -487,5 +511,127 @@ export interface TranslationDictionary {
       low_stock: string;
       system: string;
     };
+  };
+  analytics: {
+    pageTitle: string;
+    pageSubtitle: string;
+    printReport: string;
+    printReportTooltip: string;
+    allTimeUpTo: string;
+    filters: {
+      '7d': string;
+      '30d': string;
+      '90d': string;
+      this_month: string;
+      this_year: string;
+      all: string;
+    };
+    summary: {
+      totalProducts: string;
+      totalInventory: string;
+      activeBatches: string;
+      expiredStock: string;
+      expiringSoon: string;
+      totalWastage: string;
+      estimatedLoss: string;
+      wastageRate: string;
+      activeUnits: string;
+      activeCatalog: string;
+      trackedBatches: string;
+      reviewNow: string;
+      withinDays: string;
+      unitsRemoved: string;
+      ofHandledStock: string;
+      recordedLoss: string;
+      lossHelp: string;
+    };
+    charts: {
+      inventoryStatusTitle: string;
+      freshLabel: string;
+      expiringSoonLabel: string;
+      expiredLabel: string;
+      totalInventoryLabel: string;
+      wastageTrendTitle: string;
+      viewUnits: string;
+      viewLoss: string;
+      hoverHint: string;
+      topProductsLossTitle: string;
+      topProductsLossSubtitle: string;
+      expiredOnShelf: string;
+      categoryLossTitle: string;
+      movementBreakdownTitle: string;
+      totalUnitsMoved: string;
+      emptyChart: string;
+      unitsLabel: string;
+      wastedLabel: string;
+      lossLabel: string;
+      eventsLabel: string;
+    };
+    insights: {
+      title: string;
+      subtitle: string;
+      viewProduct: string;
+      viewExpiryMonitor: string;
+      noInsights: string;
+    };
+    reasons: {
+      title: string;
+      expired: string;
+      damaged: string;
+      adjustment: string;
+      return: string;
+    };
+    emptyState: {
+      title: string;
+      description: string;
+    };
+  };
+  recommendations: {
+    tabAnalytics: string;
+    tabRecommendations: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    methodologyTitle: string;
+    methodologyBody: string;
+    demoExcludedNotice: string;
+    filters: {
+      all: string;
+      restock_suggested: string;
+      purchase_cautiously: string;
+      at_risk: string;
+      overstocked: string;
+      insufficient_data: string;
+    };
+    confidence: {
+      high: string;
+      moderate: string;
+      limited: string;
+      insufficient: string;
+    };
+    stats: {
+      currentStock: string;
+      sellableStock: string;
+      completedBatches: string;
+      wastageRate: string;
+      financialLoss: string;
+      earliestExpiry: string;
+      suggestedQty: string;
+      noExpiry: string;
+      batchesOf: string;
+    };
+    actions: {
+      viewProduct: string;
+      viewExpiry: string;
+      viewHistory: string;
+    };
+    dashboard: {
+      subtitle: string;
+      actionNeeded: string;
+      suggestedLabel: string;
+    };
+    emptyTitle: string;
+    emptyDesc: string;
+    emptyFilterTitle: string;
+    emptyFilterDesc: string;
   };
 }

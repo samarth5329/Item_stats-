@@ -190,6 +190,7 @@ export interface RecordStockMovementInput {
   expiredOverrideAuthorized?: boolean;
   actorName?: string;
   idempotencyKey?: string;
+  shopTimezone?: string;
 }
 
 function buildMovementDocument(params: {
@@ -323,7 +324,7 @@ export async function recordStockMovement(
     ? doc(db, 'shops', input.shopId, 'batches', input.batchId)
     : null;
 
-  const todayInShopTz = getShopLocalDateString(new Date(), SHOP_TIMEZONE);
+  const todayInShopTz = getShopLocalDateString(new Date(), input.shopTimezone || SHOP_TIMEZONE);
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -569,6 +570,7 @@ export interface RecordMultiBatchFEFOSaleInput {
   notes?: string;
   actorName?: string;
   idempotencyKey?: string;
+  shopTimezone?: string;
 }
 
 /**
@@ -590,7 +592,7 @@ export async function recordMultiBatchFEFOSale(
   const baseKey = sanitizeIdempotencyKey(input.idempotencyKey);
   const memberRef = doc(db, 'shops', input.shopId, 'members', uid);
   const productRef = doc(db, 'shops', input.shopId, 'products', input.productId);
-  const todayInShopTz = getShopLocalDateString(new Date(), SHOP_TIMEZONE);
+  const todayInShopTz = getShopLocalDateString(new Date(), input.shopTimezone || SHOP_TIMEZONE);
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -845,5 +847,31 @@ export async function fetchMovementsForProduct(
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+    return [];
+  }
+}
+
+/**
+ * Fetches all stock movements for the shop for Analytics & Insights calculations.
+ */
+export async function fetchAllShopStockMovements(
+  shopId: string
+): Promise<StockMovement[]> {
+  const db = requireDb();
+  const path = `shops/${shopId}/stockMovements`;
+  try {
+    const q = query(
+      collection(db, 'shops', shopId, 'stockMovements'),
+      where('shopId', '==', shopId)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs
+      .map((docSnap) =>
+        mapStockMovementDoc(docSnap.id, docSnap.data() as Record<string, unknown>)
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+    return [];
   }
 }

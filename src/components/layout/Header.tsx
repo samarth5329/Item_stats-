@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Calendar, Check, ChevronDown, Globe, LogOut, Menu, Settings, User } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTranslation } from '@/src/i18n/LanguageContext';
-import { formatShopDisplayDate } from '@/src/utils/date';
+import { formatShopDisplayDate, SHOP_TIMEZONE } from '@/src/utils/date';
 import { NAV_ITEMS } from './navItems';
 
 interface HeaderProps {
@@ -25,7 +25,11 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
     item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path)
   );
   const pageTitle = currentNavItem ? t.nav[currentNavItem.id] : t.app.name;
-  const formattedToday = formatShopDisplayDate(new Date(), language);
+  const formattedToday = formatShopDisplayDate(
+    new Date(),
+    language,
+    shop?.settings.timezone || SHOP_TIMEZONE
+  );
   const displayName = userProfile?.displayName || shop?.ownerName || t.app.shopOwnerDefault;
 
   useEffect(() => {
@@ -151,7 +155,7 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
             type="button"
             onClick={() => setProfileMenuOpen((prev) => !prev)}
             aria-expanded={profileMenuOpen}
-            aria-label={t.nav.settings}
+            aria-label={displayName}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E4ECE5] bg-white px-2.5 text-sm font-medium text-[#26382D] hover:bg-[#F7F9F6] transition-colors shrink-0"
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EAF3E5] text-[#315F43]">

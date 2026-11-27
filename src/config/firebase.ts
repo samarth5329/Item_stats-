@@ -1,4 +1,5 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { Auth, getAuth } from 'firebase/auth';
 import { doc, Firestore, getDocFromServer, getFirestore } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
@@ -114,6 +115,18 @@ export interface FirebaseServices {
 }
 
 let cachedServices: FirebaseServices | null = null;
+let appCheckInitialized = false;
+
+function getConfiguredAppCheckSiteKey(): string {
+  const env = getViteEnv();
+  const fromEnv = env?.VITE_FIREBASE_APP_CHECK_SITE_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  const fromApplet =
+    typeof appletConfig?.recaptchaSiteKey === 'string'
+      ? appletConfig.recaptchaSiteKey.trim()
+      : '';
+  return fromApplet;
+}
 
 export function getFirebaseServices(): FirebaseServices | null {
   if (!isFirebaseConfigured) {
@@ -126,6 +139,21 @@ export function getFirebaseServices(): FirebaseServices | null {
     const db = resolved.config.firestoreDatabaseId
       ? getFirestore(app, resolved.config.firestoreDatabaseId)
       : getFirestore(app);
+
+    if (!appCheckInitialized && typeof window !== 'undefined') {
+      const siteKey = getConfiguredAppCheckSiteKey();
+      if (siteKey) {
+        try {
+          initializeAppCheck(app, {
+            provider: new ReCaptchaV3Provider(siteKey),
+            isTokenAutoRefreshEnabled: true,
+          });
+        } catch {
+          // Keep initialization resilient if App Check was already registered
+        }
+      }
+      appCheckInitialized = true;
+    }
 
     cachedServices = { app, auth, db };
   }

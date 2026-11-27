@@ -32,11 +32,14 @@ import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_WARNING_DAYS,
   formatShopDisplayDate,
+  getShopLocalDateString,
+  SHOP_TIMEZONE,
 } from '@/src/utils/date';
 import { formatNumber } from '@/src/utils/format';
 import { computeProductInventorySummary } from '@/src/utils/inventory';
 import { ConfirmDialog } from '@/src/components/common/ConfirmDialog';
 import { EmptyState } from '@/src/components/common/EmptyState';
+import { ProductThumbnail } from '@/src/components/common/ProductThumbnail';
 import { BatchFormModal } from '@/src/components/inventory/BatchFormModal';
 import { ProductFormModal } from '@/src/components/inventory/ProductFormModal';
 import { ExpiryStatusBadge, StockStatusBadge } from '@/src/components/inventory/StatusBadges';
@@ -151,12 +154,14 @@ export function InventoryPage() {
 
   const warningDays = shop?.settings.warningPeriodDays ?? DEFAULT_WARNING_DAYS;
   const defaultThreshold = shop?.settings.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
+  const shopTimeZone = shop?.settings.timezone || SHOP_TIMEZONE;
+  const todayStr = getShopLocalDateString(new Date(), shopTimeZone);
 
   const summaries = useMemo(() => {
     return products.map((product) =>
-      computeProductInventorySummary(product, batches, warningDays, defaultThreshold)
+      computeProductInventorySummary(product, batches, warningDays, defaultThreshold, todayStr)
     );
-  }, [products, batches, warningDays, defaultThreshold]);
+  }, [products, batches, warningDays, defaultThreshold, todayStr]);
 
   const categoryOptions = useMemo(() => {
     const set = new Set<string>(shop?.settings.categories ?? []);
@@ -559,17 +564,11 @@ export function InventoryPage() {
                       >
                         <td className="py-3.5 px-5">
                           <div className="flex items-center gap-3 min-w-0">
-                            {item.product.imageUrl ? (
-                              <img
-                                src={item.product.imageUrl}
-                                alt={item.product.name}
-                                className="h-10 w-10 shrink-0 rounded-lg border border-[#E4ECE5] object-cover bg-[#F7F9F6]"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF3E5] text-[#315F43]">
-                                <Package className="h-5 w-5" aria-hidden="true" />
-                              </div>
-                            )}
+                            <ProductThumbnail
+                              imageUrl={item.product.imageUrl}
+                              alt={item.product.name}
+                              size="sm"
+                            />
                             <div className="min-w-0">
                               <button
                                 type="button"
@@ -712,17 +711,11 @@ export function InventoryPage() {
                   <div key={item.product.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
-                        {item.product.imageUrl ? (
-                          <img
-                            src={item.product.imageUrl}
-                            alt={item.product.name}
-                            className="h-11 w-11 shrink-0 rounded-lg border border-[#E4ECE5] object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#EAF3E5] text-[#315F43]">
-                            <Package className="h-5 w-5" aria-hidden="true" />
-                          </div>
-                        )}
+                        <ProductThumbnail
+                          imageUrl={item.product.imageUrl}
+                          alt={item.product.name}
+                          size="md"
+                        />
                         <div className="min-w-0">
                           <button
                             type="button"

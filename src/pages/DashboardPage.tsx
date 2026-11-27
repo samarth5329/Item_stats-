@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowRight,
   Bell,
@@ -12,6 +13,7 @@ import {
   Leaf,
   Package,
   Plus,
+  RefreshCw,
   ScanBarcode,
   Search,
   Sparkles,
@@ -19,9 +21,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTranslation } from '@/src/i18n/LanguageContext';
+import { mapFirebaseErrorToKey } from '@/src/services/firestoreErrors';
 import { createProductWithOptionalBatch, fetchAllShopBatches, fetchAllShopProducts } from '@/src/services/inventoryService';
+import { fetchAllShopStockMovements } from '@/src/services/stockMovementService';
 import { generateExpiryNotificationsForShop } from '@/src/services/notificationService';
-import { Batch, Product } from '@/src/types';
+import { Batch, Product, StockMovement } from '@/src/types';
 import {
   classifyBatchExpiry,
   DEFAULT_LOW_STOCK_THRESHOLD,
@@ -33,10 +37,12 @@ import {
 } from '@/src/utils/date';
 import { formatINR, formatNumber } from '@/src/utils/format';
 import {
+  buildExpiryMonitorRows,
   computeDashboardInventoryMetrics,
   computeProductInventorySummary,
   roundQuantity,
 } from '@/src/utils/inventory';
+import { computePurchaseRecommendations } from '@/src/utils/recommendations';
 import { EmptyState } from '@/src/components/common/EmptyState';
 import { ShopIllustration } from '@/src/components/common/ShopIllustration';
 import { ExpiryStatusBadge, StockStatusBadge } from '@/src/components/inventory/StatusBadges';
@@ -48,7 +54,9 @@ export function DashboardPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loadingInventory, setLoadingInventory] = useState(true);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -62,10 +70,12 @@ export function DashboardPage() {
     }
 
     setLoadingInventory(true);
+    setInventoryError(null);
     try {
-      let [allProducts, allBatches] = await Promise.all([
+      let [allProducts, allBatches, allMovements] = await Promise.all([
         fetchAllShopProducts(shop.id),
         fetchAllShopBatches(shop.id),
+        fetchAllShopStockMovements(shop.id),
       ]);
 
       const hasDemo = allProducts.some((p) => p.name === 'Amul Taaza Milk (Demo)');
@@ -103,21 +113,25 @@ export function DashboardPage() {
 
       setProducts(allProducts);
       setBatches(allBatches);
+      setMovements(allMovements);
 
       // Ensure expiry notifications are synced for the shop
       void generateExpiryNotificationsForShop(shop.id, shop.settings, allProducts, allBatches);
-    } catch {
-      // Keep dashboard graceful; connectionState notice covers connectivity issues
+    } catch (err) {
+      const key = mapFirebaseErrorToKey(err);
+      setInventoryError(t.auth.errors[key]);
     } finally {
       setLoadingInventory(false);
     }
-  }, [shop]);
+  }, [shop, t.auth.errors]);
 
   useEffect(() => {
     void loadDashboardInventory();
   }, [loadDashboardInventory]);
 
-  const greetingPeriod = getShopGreetingPeriod();
+  const shopTimeZone = shop?.settings.timezone || SHOP_TIMEZONE;
+  const todayStr = getShopLocalDateString(new Date(), shopTimeZone);
+  const greetingPeriod = getShopGreetingPeriod(new Date(), shopTimeZone);
   const greetingText = t.greetings[greetingPeriod];
   const ownerGreetingName =
     userProfile?.displayName || shop?.ownerName || t.app.shopOwnerDefault;
@@ -126,13 +140,18 @@ export function DashboardPage() {
   const defaultThreshold = shop?.settings.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
 
   const metrics = useMemo(
-    () => computeDashboardInventoryMetrics(products, batches, warningDays),
-    [products, batches, warningDays]
+    () => computeDashboardInventoryMetrics(products, batches, warningDays, todayStr),
+    [products, batches, warningDays, todayStr]
   );
+
+  const urgentReminderRows = useMemo(() => {
+    return buildExpiryMonitorRows(products, batches, warningDays, todayStr)
+      .filter((row) => row.expiryStatus !== 'fresh')
+      .slice(0, 4);
+  }, [products, batches, warningDays, todayStr]);
 
   const estimatedLoss = useMemo(() => {
     const productMap = new Map(products.map((p) => [p.id, p]));
-    const todayStr = getShopLocalDateString(new Date(), shop?.settings.timezone || SHOP_TIMEZONE);
     let totalLoss = 0;
     let hasCostData = false;
 
@@ -152,16 +171,39 @@ export function DashboardPage() {
       totalLoss: roundQuantity(totalLoss),
       hasCostData,
     };
-  }, [products, batches, warningDays, shop?.settings.timezone]);
+  }, [products, batches, warningDays, todayStr]);
+
+  const recommendationsResult = useMemo(
+    () =>
+      computePurchaseRecommendations(products, batches, movements, {
+        warningPeriodDays: warningDays,
+        defaultLowStockThreshold: defaultThreshold,
+        language,
+        todayStr,
+      }),
+    [products, batches, movements, warningDays, defaultThreshold, language, todayStr]
+  );
+
+  const topDashboardRecommendations = useMemo(() => {
+    const actionable = recommendationsResult.recommendations.filter(
+      (r) =>
+        r.recommendationCategory === 'purchase_cautiously' ||
+        r.recommendationCategory === 'restock_suggested' ||
+        r.recommendationCategory === 'at_risk'
+    );
+    const source =
+      actionable.length > 0 ? actionable : recommendationsResult.recommendations;
+    return source.slice(0, 3);
+  }, [recommendationsResult.recommendations]);
 
   const productSummaries = useMemo(
     () =>
       products
         .filter((p) => p.isActive)
         .map((product) =>
-          computeProductInventorySummary(product, batches, warningDays, defaultThreshold)
+          computeProductInventorySummary(product, batches, warningDays, defaultThreshold, todayStr)
         ),
-    [products, batches, warningDays, defaultThreshold]
+    [products, batches, warningDays, defaultThreshold, todayStr]
   );
 
   const categoryOptions = useMemo(() => {
@@ -312,6 +354,26 @@ export function DashboardPage() {
         </div>
       )}
 
+      {inventoryError && connectionState === 'connected' && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] px-4 py-3 text-xs sm:text-sm text-[#B91C1C]"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{inventoryError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadDashboardInventory()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-white px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] self-start sm:self-auto"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t.actions.retry}</span>
+          </button>
+        </div>
+      )}
+
       {/* 6 Summary KPI Cards */}
       <section aria-label="Inventory summary metrics">
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
@@ -433,7 +495,10 @@ export function DashboardPage() {
               </div>
               <div className="text-[11px] text-[#7C8A80] mt-0.5 truncate">
                 {estimatedLoss.hasCostData
-                  ? (language === 'kn' ? `${metrics.expiredStock} ಅವಧಿ ಮೀರಿದ ವಸ್ತುಗಳು` : `${metrics.expiredStock} expired units`)
+                  ? t.summary.expiredUnitsSub.replace(
+                      '{count}',
+                      formatNumber(metrics.expiredStock, language)
+                    )
                   : t.summary.noCostData}
               </div>
             </div>
@@ -443,7 +508,7 @@ export function DashboardPage() {
 
       {/* Middle 3-Column Row: Expiry Reminders, Inventory Overview, Smart Recommendation */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Expiry Reminders (Phase 4+) */}
+        {/* Expiry Reminders (Live Expired & Near-Expiry Batches) */}
         <div className="lg:col-span-5 rounded-2xl border border-[#E4ECE5] bg-white p-5 flex flex-col">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E4ECE5]">
             <div className="flex items-center gap-2 min-w-0">
@@ -452,7 +517,7 @@ export function DashboardPage() {
                 {t.dashboard.expiryRemindersTitle}
               </h2>
               <span className="text-xs text-[#7C8A80] whitespace-nowrap">
-                ({t.dashboard.nextNDays})
+                ({t.dashboard.nextNDaysCount.replace('{days}', formatNumber(warningDays, language))})
               </span>
             </div>
             <button
@@ -464,13 +529,52 @@ export function DashboardPage() {
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-          <div className="flex-1 flex items-center justify-center">
-            <EmptyState
-              compact
-              icon={CalendarCheck2}
-              title={t.dashboard.emptyReminders}
-            />
-          </div>
+          {urgentReminderRows.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <EmptyState
+                compact
+                icon={CalendarCheck2}
+                title={t.dashboard.emptyReminders}
+              />
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col justify-between gap-2.5 pt-3">
+              <div className="space-y-2">
+                {urgentReminderRows.map((row) => {
+                  const batchCode =
+                    row.batch.batchNumber || `B-${row.batch.id.slice(-5).toUpperCase()}`;
+                  return (
+                    <button
+                      key={row.batch.id}
+                      type="button"
+                      onClick={() => navigate(`/inventory/${row.product.id}`)}
+                      className="w-full text-left rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] hover:bg-[#EAF3E5]/50 px-3 py-2.5 transition-colors flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs sm:text-sm text-[#26382D] truncate">
+                          {row.product.name}
+                        </div>
+                        <div className="text-[11px] text-[#7C8A80] tabular-nums truncate mt-0.5">
+                          <span className="font-mono-nums">{batchCode}</span> ·{' '}
+                          {formatNumber(row.batch.quantityRemaining, language)} {row.product.unit} ·{' '}
+                          {formatShopDisplayDate(row.batch.expiryDate, language, shopTimeZone)}
+                        </div>
+                      </div>
+                      <ExpiryStatusBadge status={row.expiryStatus} />
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/expiry-monitor')}
+                className="mt-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE5] bg-white py-2 text-xs font-semibold text-[#315F43] hover:bg-[#F7F9F6] transition-colors"
+              >
+                <span>{t.actions.checkExpiry}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Inventory Overview Donut (Live Batch Aggregation) */}
@@ -568,7 +672,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {/* Smart Recommendation (Phase 5+) */}
+        {/* Smart Recommendation (Phase 7) */}
         <div className="lg:col-span-3 rounded-2xl border border-[#E4ECE5] bg-white p-5 flex flex-col">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E4ECE5]">
             <div className="flex items-center gap-2 min-w-0">
@@ -577,23 +681,79 @@ export function DashboardPage() {
                 {t.dashboard.smartRecommendationTitle}
               </h2>
             </div>
+            <button
+              type="button"
+              onClick={() => navigate('/insights?tab=recommendations')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#315F43] hover:text-[#4C8A5D] whitespace-nowrap shrink-0"
+            >
+              <span>{t.actions.viewAll}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
-          <div className="flex-1 flex items-center justify-center">
-            <EmptyState
-              compact
-              icon={Sparkles}
-              title={t.dashboard.emptyRecommendations}
-              action={
-                <button
-                  type="button"
-                  onClick={() => navigate('/insights')}
-                  className="text-xs font-semibold text-[#315F43] hover:text-[#4C8A5D]"
-                >
-                  {t.actions.viewAll} →
-                </button>
-              }
-            />
-          </div>
+
+          {topDashboardRecommendations.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <EmptyState
+                compact
+                icon={Sparkles}
+                title={t.dashboard.emptyRecommendations}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => navigate('/insights?tab=recommendations')}
+                    className="text-xs font-semibold text-[#315F43] hover:text-[#4C8A5D]"
+                  >
+                    {t.actions.viewAll} →
+                  </button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col justify-between gap-2.5 pt-3">
+              <div className="space-y-2">
+                {topDashboardRecommendations.map((rec) => {
+                  const badgeTone =
+                    rec.recommendationCategory === 'purchase_cautiously'
+                      ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                      : rec.recommendationCategory === 'restock_suggested'
+                      ? 'bg-[#EAF3E5] text-[#2D6A4F]'
+                      : rec.recommendationCategory === 'at_risk'
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-[#F0F4F1] text-[#315F43]';
+
+                  return (
+                    <button
+                      key={rec.id}
+                      type="button"
+                      onClick={() => navigate(`/inventory/${rec.productId}`)}
+                      className="w-full text-left rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] hover:bg-[#EAF3E5]/50 p-2.5 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-semibold text-xs text-[#26382D] truncate">
+                          {rec.productName}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${badgeTone}`}>
+                          {t.recommendations.filters[rec.recommendationCategory]}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#556358] line-clamp-2 leading-snug">
+                        {rec.actionTitle}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate('/insights?tab=recommendations')}
+                className="mt-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE5] bg-white py-2 text-xs font-semibold text-[#315F43] hover:bg-[#F7F9F6] transition-colors"
+              >
+                <span>{t.recommendations.tabRecommendations}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

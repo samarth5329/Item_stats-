@@ -31,6 +31,7 @@ import { mapFirebaseErrorToKey } from '@/src/services/firestoreErrors';
 export function SettingsPage() {
   const { t, language } = useTranslation();
   const {
+    firebaseUser,
     shop,
     member,
     userProfile,
@@ -50,6 +51,10 @@ export function SettingsPage() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
 
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsError, setPrefsError] = useState<string | null>(null);
+  const [prefsSuccess, setPrefsSuccess] = useState<string | null>(null);
+
   const [resetSending, setResetSending] = useState(false);
   const [resetStatus, setResetStatus] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
@@ -64,7 +69,9 @@ export function SettingsPage() {
     }
   }, [shop]);
 
-  const isOwner = member?.role === 'owner';
+  const isOwner = Boolean(
+    shop && firebaseUser && (shop.ownerUid === firebaseUser.uid || member?.role === 'owner')
+  );
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -272,7 +279,7 @@ export function SettingsPage() {
             />
           </div>
 
-          {isOwner && (
+          {isOwner ? (
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -292,6 +299,8 @@ export function SettingsPage() {
                 )}
               </button>
             </div>
+          ) : (
+            <p className="text-xs text-[#7C8A80]">{t.settings.ownerOnlySettingsHint}</p>
           )}
         </form>
       </section>
@@ -451,104 +460,173 @@ export function SettingsPage() {
           </div>
           <div>
             <h2 className="font-display text-base font-semibold text-[#26382D]">
-              Notification & Expiry Preferences
+              {t.settings.notificationPrefsTitle}
             </h2>
             <p className="text-xs sm:text-sm text-[#7C8A80] mt-0.5">
-              Configure reminder thresholds, in-app alerts, and push notification preferences.
+              {t.settings.notificationPrefsDesc}
             </p>
           </div>
         </div>
 
         <div className="mt-5 space-y-4">
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F9F6] p-4">
-            <div>
-              <p className="text-sm font-semibold text-[#26382D]">Enable In-App Expiry Notifications</p>
-              <p className="text-xs text-[#7C8A80]">Receive daily automated expiry alerts in the Notification Center.</p>
+          {prefsError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] px-3.5 py-3 text-xs sm:text-sm text-[#B91C1C]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{prefsError}</span>
             </div>
+          )}
+
+          {prefsSuccess && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-[#B7D7BD] bg-[#EAF3E5] px-3.5 py-3 text-xs sm:text-sm text-[#315F43]"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{prefsSuccess}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F9F6] p-4">
+            <label htmlFor="pref-in-app-notifications" className="cursor-pointer">
+              <p className="text-sm font-semibold text-[#26382D]">{t.settings.enableInAppTitle}</p>
+              <p className="text-xs text-[#7C8A80]">{t.settings.enableInAppDesc}</p>
+            </label>
             <input
+              id="pref-in-app-notifications"
               type="checkbox"
+              disabled={!isOwner || savingPrefs}
               checked={shop?.settings.enableInAppNotifications ?? true}
               onChange={async (e) => {
-                if (!shop) return;
+                if (!shop || !isOwner || savingPrefs) return;
+                setSavingPrefs(true);
+                setPrefsError(null);
+                setPrefsSuccess(null);
                 try {
                   const updated = await updateShopSettingsDoc(shop.id, {
                     enableInAppNotifications: e.target.checked,
                   });
                   setUpdatedShop(updated);
-                } catch {
-                  // ignore
+                  setPrefsSuccess(t.settings.prefsSavedSuccess);
+                } catch (err) {
+                  const key = mapFirebaseErrorToKey(err);
+                  setPrefsError(t.auth.errors[key]);
+                } finally {
+                  setSavingPrefs(false);
                 }
               }}
-              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D]"
+              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D] disabled:opacity-60"
             />
           </div>
 
           <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F9F6] p-4">
-            <div>
-              <p className="text-sm font-semibold text-[#26382D]">Enable Push Notifications (FCM)</p>
-              <p className="text-xs text-[#7C8A80]">Allow browser push notifications for urgent near-expiry items.</p>
-            </div>
+            <label htmlFor="pref-push-notifications" className="cursor-pointer">
+              <p className="text-sm font-semibold text-[#26382D]">{t.settings.enablePushTitle}</p>
+              <p className="text-xs text-[#7C8A80]">{t.settings.enablePushDesc}</p>
+            </label>
             <input
+              id="pref-push-notifications"
               type="checkbox"
+              disabled={!isOwner || savingPrefs}
               checked={shop?.settings.enablePushNotifications ?? false}
               onChange={async (e) => {
-                if (!shop) return;
+                if (!shop || !isOwner || savingPrefs) return;
                 const checked = e.target.checked;
-                if (checked && 'Notification' in window) {
+                setPrefsError(null);
+                setPrefsSuccess(null);
+
+                if (checked) {
+                  if (typeof window === 'undefined' || !('Notification' in window)) {
+                    setPrefsError(t.settings.pushUnsupportedBrowser);
+                    return;
+                  }
                   try {
                     const perm = await Notification.requestPermission();
                     if (perm !== 'granted') {
-                      alert('Notification permission was denied by browser.');
+                      setPrefsError(t.settings.pushPermissionDenied);
                       return;
                     }
                   } catch {
-                    // ignore
+                    setPrefsError(t.settings.pushUnsupportedBrowser);
+                    return;
                   }
                 }
+
+                setSavingPrefs(true);
                 try {
                   const updated = await updateShopSettingsDoc(shop.id, {
                     enablePushNotifications: checked,
                   });
                   setUpdatedShop(updated);
-                } catch {
-                  // ignore
+                  setPrefsSuccess(t.settings.prefsSavedSuccess);
+                } catch (err) {
+                  const key = mapFirebaseErrorToKey(err);
+                  setPrefsError(t.auth.errors[key]);
+                } finally {
+                  setSavingPrefs(false);
                 }
               }}
-              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D]"
+              className="h-5 w-5 rounded border-[#E4ECE5] text-[#315F43] focus:ring-[#4C8A5D] disabled:opacity-60"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="warning-period-days" className="block text-xs font-semibold text-[#26382D] mb-1.5">
-                Expiry Warning Threshold (Days)
+                {t.settings.warningThresholdLabel}
               </label>
               <select
                 id="warning-period-days"
-                value={shop?.settings.warningPeriodDays ?? 5}
+                disabled={!isOwner || savingPrefs}
+                value={shop?.settings.warningPeriodDays ?? DEFAULT_WARNING_DAYS}
                 onChange={async (e) => {
-                  if (!shop) return;
+                  if (!shop || !isOwner || savingPrefs) return;
                   const val = Number(e.target.value);
+                  setSavingPrefs(true);
+                  setPrefsError(null);
+                  setPrefsSuccess(null);
                   try {
                     const updated = await updateShopSettingsDoc(shop.id, {
                       warningPeriodDays: val,
                     });
                     setUpdatedShop(updated);
-                  } catch {
-                    // ignore
+                    setPrefsSuccess(t.settings.prefsSavedSuccess);
+                  } catch (err) {
+                    const key = mapFirebaseErrorToKey(err);
+                    setPrefsError(t.auth.errors[key]);
+                  } finally {
+                    setSavingPrefs(false);
                   }
                 }}
-                className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D]"
+                className="h-10 w-full rounded-xl border border-[#E4ECE5] bg-[#F7F9F6] px-3.5 text-sm text-[#26382D] focus:bg-white focus:border-[#4C8A5D] disabled:opacity-60"
               >
-                <option value={1}>1 Day</option>
-                <option value={3}>3 Days</option>
-                <option value={5}>5 Days (Recommended)</option>
-                <option value={7}>7 Days</option>
-                <option value={14}>14 Days</option>
-                <option value={30}>30 Days</option>
+                <option value={1}>
+                  {t.settings.warningDayOptionSingular.replace('{days}', '1')}
+                </option>
+                <option value={3}>
+                  {t.settings.warningDayOptionPlural.replace('{days}', '3')}
+                </option>
+                <option value={5}>
+                  {t.settings.warningDayOptionRecommended.replace('{days}', '5')}
+                </option>
+                <option value={7}>
+                  {t.settings.warningDayOptionPlural.replace('{days}', '7')}
+                </option>
+                <option value={14}>
+                  {t.settings.warningDayOptionPlural.replace('{days}', '14')}
+                </option>
+                <option value={30}>
+                  {t.settings.warningDayOptionPlural.replace('{days}', '30')}
+                </option>
               </select>
             </div>
           </div>
+
+          {!isOwner && (
+            <p className="text-xs text-[#7C8A80]">{t.settings.ownerOnlySettingsHint}</p>
+          )}
         </div>
       </section>
 

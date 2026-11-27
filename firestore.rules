@@ -156,7 +156,7 @@ service cloud.firestore {
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
         && (!('packageSize' in data) || (data.packageSize is string && data.packageSize.size() <= 40))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && (data.imageUrl == '' || data.imageUrl.matches('^https?://.*'))))
         && (!('defaultPurchasePrice' in data) || isNonNegativeNumber(data.defaultPurchasePrice))
         && (!('defaultSellingPrice' in data) || isNonNegativeNumber(data.defaultSellingPrice))
         && (!('minStockThreshold' in data) || isNonNegativeNumber(data.minStockThreshold))
@@ -307,6 +307,66 @@ service cloud.firestore {
           data.movementType != 'customer_return'
           || ('returnDisposition' in data && data.returnDisposition in ['restock', 'damaged_unsellable', 'quarantine'])
         );
+    }
+
+    // Pillar 2: Validation Blueprint for NotificationItem
+    function isValidNotification(data, shopId, notificationId) {
+      return data.keys().hasAll([
+          'id',
+          'shopId',
+          'type',
+          'dedupeKey',
+          'title',
+          'message',
+          'isRead',
+          'isDismissed',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'shopId',
+          'productId',
+          'batchId',
+          'batchNumber',
+          'type',
+          'dedupeKey',
+          'title',
+          'message',
+          'expiryDate',
+          'remainingQuantity',
+          'unit',
+          'estimatedLoss',
+          'isRead',
+          'isDismissed',
+          'createdAt'
+        ])
+        && data.id is string && data.id == notificationId && isValidId(data.id)
+        && data.shopId is string && data.shopId == shopId && isValidId(data.shopId)
+        && (!('productId' in data) || (data.productId is string && isValidId(data.productId)))
+        && (!('batchId' in data) || (data.batchId is string && isValidId(data.batchId)))
+        && (!('batchNumber' in data) || (data.batchNumber is string && data.batchNumber.size() <= 100))
+        && data.type in ['expiry_5_days', 'expiry_3_days', 'expiry_1_day', 'expiry_today', 'expired', 'expired_stock', 'low_stock', 'system']
+        && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 256
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && (!('expiryDate' in data) || isValidIsoDate(data.expiryDate))
+        && (!('remainingQuantity' in data) || isNonNegativeNumber(data.remainingQuantity))
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 24))
+        && (!('estimatedLoss' in data) || isNonNegativeNumber(data.estimatedLoss))
+        && data.isRead is bool
+        && data.isDismissed is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Pillar 2: Validation Blueprint for FcmToken
+    function isValidFcmToken(data, shopId, tokenId) {
+      return data.keys().hasAll(['id', 'shopId', 'uid', 'token', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'shopId', 'uid', 'token', 'updatedAt'])
+        && data.id is string && data.id == tokenId && isValidId(data.id)
+        && data.shopId is string && data.shopId == shopId && isValidId(data.shopId)
+        && data.uid is string && isValidId(data.uid)
+        && data.token is string && data.token.size() >= 1 && data.token.size() <= 512
+        && data.updatedAt is timestamp;
     }
 
     function isCoupledMovementDocValid(shopId, batchId, existingBatch, incomingBatch, movAfter) {
@@ -653,7 +713,7 @@ service cloud.firestore {
         allow create: if isValidId(shopId)
           && isValidId(notificationId)
           && isActiveShopMember(shopId)
-          && incoming().shopId == shopId
+          && isValidNotification(incoming(), shopId, notificationId)
           && incoming().isRead == false
           && incoming().isDismissed == false
           && incoming().createdAt == request.time;
@@ -663,6 +723,8 @@ service cloud.firestore {
           && isActiveShopMember(shopId)
           && incoming().shopId == existing().shopId
           && incoming().id == existing().id
+          && incoming().isRead is bool
+          && incoming().isDismissed is bool
           && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'isDismissed']);
 
         allow delete: if isValidId(shopId) && isActiveShopMember(shopId);
@@ -672,12 +734,23 @@ service cloud.firestore {
       match /fcmTokens/{tokenId} {
         allow get, list: if isValidId(shopId) && isActiveShopMember(shopId) && resource.data.shopId == shopId && resource.data.uid == request.auth.uid;
 
-        allow create, update: if isValidId(shopId)
+        allow create: if isValidId(shopId)
           && isValidId(tokenId)
           && isActiveShopMember(shopId)
-          && incoming().shopId == shopId
+          && isValidFcmToken(incoming(), shopId, tokenId)
           && incoming().uid == request.auth.uid
           && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(shopId)
+          && isValidId(tokenId)
+          && isActiveShopMember(shopId)
+          && existing().uid == request.auth.uid
+          && isValidFcmToken(incoming(), shopId, tokenId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['token', 'updatedAt']);
 
         allow delete: if isValidId(shopId) && isActiveShopMember(shopId) && resource.data.uid == request.auth.uid;
       }

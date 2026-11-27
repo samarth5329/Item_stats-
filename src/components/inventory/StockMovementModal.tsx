@@ -94,7 +94,8 @@ export function StockMovementModal({
     shop && firebaseUser && (shop.ownerUid === firebaseUser.uid || member?.role === 'owner')
   );
   const warningDays = shop?.settings.warningPeriodDays ?? DEFAULT_WARNING_DAYS;
-  const todayInShopTz = getShopLocalDateString(new Date(), SHOP_TIMEZONE);
+  const shopTimeZone = shop?.settings.timezone || SHOP_TIMEZONE;
+  const todayInShopTz = getShopLocalDateString(new Date(), shopTimeZone);
 
   const [movementType, setMovementType] = useState<MovementType>(initialMovementType);
   const [batchId, setBatchId] = useState('');
@@ -179,7 +180,7 @@ export function StockMovementModal({
     setMovementType(safeType);
     setBatchId(resolveDefaultBatchId(safeType, initialBatchId));
     setQuantity('');
-    setDate(getShopLocalDateString(new Date(), SHOP_TIMEZONE));
+    setDate(getShopLocalDateString(new Date(), shopTimeZone));
     setSellingPricePerUnit(
       product.defaultSellingPrice !== undefined ? String(product.defaultSellingPrice) : ''
     );
@@ -401,6 +402,7 @@ export function StockMovementModal({
           notes: notes.trim() || undefined,
           actorName,
           idempotencyKey,
+          shopTimezone: shopTimeZone,
         });
         onCompleted(movements);
       } else {
@@ -423,6 +425,7 @@ export function StockMovementModal({
             movementType === 'sale' && selectedBatchExpired && expiredOverrideAuthorized,
           actorName,
           idempotencyKey,
+          shopTimezone: shopTimeZone,
         });
         onCompleted([movement]);
       }
@@ -689,7 +692,7 @@ export function StockMovementModal({
                           {selectedBatch.batchNumber || `B-${selectedBatch.id.slice(-5).toUpperCase()}`}
                         </span>
                         <ExpiryStatusBadge
-                          status={classifyBatchExpiry(selectedBatch.expiryDate, warningDays).status}
+                          status={classifyBatchExpiry(selectedBatch.expiryDate, warningDays, todayInShopTz).status}
                         />
                         {movementType === 'sale' && recommendedBatch?.id === selectedBatch.id && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#EAF3E5] px-2 py-0.5 text-[11px] font-semibold text-[#315F43] border border-[#B7D7BD]">

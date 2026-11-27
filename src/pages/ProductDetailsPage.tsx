@@ -41,11 +41,14 @@ import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_WARNING_DAYS,
   formatShopDisplayDate,
+  getShopLocalDateString,
+  SHOP_TIMEZONE,
 } from '@/src/utils/date';
 import { formatINR, formatNumber } from '@/src/utils/format';
 import { computeProductInventorySummary } from '@/src/utils/inventory';
 import { ConfirmDialog } from '@/src/components/common/ConfirmDialog';
 import { EmptyState } from '@/src/components/common/EmptyState';
+import { ProductThumbnail } from '@/src/components/common/ProductThumbnail';
 import { BatchFormModal } from '@/src/components/inventory/BatchFormModal';
 import { ProductFormModal } from '@/src/components/inventory/ProductFormModal';
 import { ExpiryStatusBadge, StockStatusBadge } from '@/src/components/inventory/StatusBadges';
@@ -142,11 +145,13 @@ export function ProductDetailsPage() {
 
   const warningDays = shop?.settings.warningPeriodDays ?? DEFAULT_WARNING_DAYS;
   const defaultThreshold = shop?.settings.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
+  const shopTimeZone = shop?.settings.timezone || SHOP_TIMEZONE;
+  const todayStr = getShopLocalDateString(new Date(), shopTimeZone);
 
   const summary = useMemo(() => {
     if (!product) return null;
-    return computeProductInventorySummary(product, batches, warningDays, defaultThreshold);
-  }, [product, batches, warningDays, defaultThreshold]);
+    return computeProductInventorySummary(product, batches, warningDays, defaultThreshold, todayStr);
+  }, [product, batches, warningDays, defaultThreshold, todayStr]);
 
   function renderDaysRemainingText(daysRemaining: number) {
     if (daysRemaining === 0) return t.inventory.todayLabel;
@@ -328,17 +333,11 @@ export function ProductDetailsPage() {
       <section className="rounded-2xl border border-[#E4ECE5] bg-white p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
           <div className="flex items-start gap-4 min-w-0">
-            {product.imageUrl ? (
-              <img
-                src={product.imageUrl}
-                alt={product.name}
-                className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl border border-[#E4ECE5] object-cover bg-[#F7F9F6]"
-              />
-            ) : (
-              <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-xl bg-[#EAF3E5] text-[#315F43]">
-                <Package className="h-8 w-8" aria-hidden="true" />
-              </div>
-            )}
+            <ProductThumbnail
+              imageUrl={product.imageUrl}
+              alt={product.name}
+              size="lg"
+            />
 
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -667,7 +666,7 @@ export function ProductDetailsPage() {
                 </thead>
                 <tbody className="divide-y divide-[#E4ECE5] text-sm">
                   {summary.batches.map((batch) => {
-                    const expiryInfo = classifyBatchExpiry(batch.expiryDate, warningDays);
+                    const expiryInfo = classifyBatchExpiry(batch.expiryDate, warningDays, todayStr);
                     return (
                       <tr key={batch.id} className="hover:bg-[#F7F9F6]/60 transition-colors">
                         <td className="py-3.5 px-5 font-mono-nums font-medium text-[#26382D]">
@@ -767,7 +766,7 @@ export function ProductDetailsPage() {
             {/* Mobile Cards */}
             <div className="md:hidden divide-y divide-[#E4ECE5]">
               {summary.batches.map((batch) => {
-                const expiryInfo = classifyBatchExpiry(batch.expiryDate, warningDays);
+                const expiryInfo = classifyBatchExpiry(batch.expiryDate, warningDays, todayStr);
                 return (
                   <div key={batch.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">

@@ -64,6 +64,12 @@ export function ExpiryMonitorPage() {
   );
 
   useEffect(() => {
+    if (shop?.settings.warningPeriodDays) {
+      setWithinDays(shop.settings.warningPeriodDays);
+    }
+  }, [shop?.settings.warningPeriodDays]);
+
+  useEffect(() => {
     const paramTab = parseFilterTab(searchParams.get('filter'));
     setActiveTab((prev) => (prev === paramTab ? prev : paramTab));
   }, [searchParams]);
@@ -95,7 +101,8 @@ export function ExpiryMonitorPage() {
     void loadExpiryData();
   }, [loadExpiryData]);
 
-  const todayInShopTz = getShopLocalDateString(new Date(), SHOP_TIMEZONE);
+  const shopTimeZone = shop?.settings.timezone || SHOP_TIMEZONE;
+  const todayInShopTz = getShopLocalDateString(new Date(), shopTimeZone);
 
   const allRows = useMemo(
     () => buildExpiryMonitorRows(products, batches, withinDays, todayInShopTz),

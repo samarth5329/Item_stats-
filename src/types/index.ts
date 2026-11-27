@@ -198,3 +198,119 @@ export interface DashboardSummary {
   estimatedLossInr: number | null;
   hasValidCostData: boolean;
 }
+
+export type TimeFilter = '7d' | '30d' | '90d' | 'this_month' | 'this_year' | 'all';
+
+export interface AnalyticsSummaryMetrics {
+  totalProducts: number;
+  totalInventoryQuantity: number;
+  activeBatchCount: number;
+  expiredStockUnits: number;
+  expiringSoonUnits: number;
+  totalRecordedWastageUnits: number;
+  totalEstimatedLossInr: number;
+  wastagePercentage: number;
+}
+
+export interface WastageReasonItem {
+  reasonKey: 'expired' | 'damaged' | 'adjustment_loss' | 'return_loss';
+  label: string;
+  quantity: number;
+  estimatedLoss: number;
+  percentageOfWastage: number;
+}
+
+export interface ProductLossItem {
+  productId: string;
+  productName: string;
+  category: string;
+  unit: string;
+  quantityWasted: number;
+  expiredOnShelfUnits?: number;
+  estimatedLoss: number;
+  eventCount: number;
+  primaryReason: string;
+}
+
+export interface CategoryLossItem {
+  category: string;
+  quantityWasted: number;
+  estimatedLoss: number;
+  percentageOfLoss: number;
+}
+
+export interface TimelineBucket {
+  periodKey: string;
+  label: string;
+  wastedUnits: number;
+  estimatedLoss: number;
+  movementCount: number;
+}
+
+export interface MovementTypeSummary {
+  movementType: MovementType | 'initial_received';
+  label: string;
+  quantity: number;
+  count: number;
+}
+
+export type InsightType = 'high_loss' | 'high_waste' | 'expiry_risk' | 'category_loss' | 'positive';
+
+export interface ProductInsight {
+  id: string;
+  type: InsightType;
+  title: string;
+  message: string;
+  productId?: string;
+  targetRoute?: string;
+  severity: 'high' | 'medium' | 'info' | 'positive';
+}
+
+export type RecommendationCategory =
+  | 'restock_suggested'
+  | 'purchase_cautiously'
+  | 'overstocked'
+  | 'at_risk'
+  | 'insufficient_data';
+
+export type RecommendationConfidence =
+  | 'high'
+  | 'moderate'
+  | 'limited'
+  | 'insufficient';
+
+export interface SmartPurchaseRecommendation {
+  id: string;
+  productId: string;
+  productName: string;
+  category: string;
+  unit: string;
+  imageUrl?: string;
+  supplier?: string;
+  recommendationCategory: RecommendationCategory;
+  confidence: RecommendationConfidence;
+  currentStock: number;
+  sellableStock: number;
+  expiredUnits: number;
+  expiringSoonUnits: number;
+  earliestExpiryDate: string | null;
+  earliestDaysRemaining: number | null;
+  totalBatchesCount: number;
+  completedBatchesCount: number;
+  batchesWithWastageCount: number;
+  batchesWithExpiryWastageCount: number;
+  totalReceivedUnits: number;
+  totalWastedUnits: number;
+  wastageRatePercent: number;
+  estimatedFinancialLossInr: number;
+  suggestedPurchaseQty: number | null;
+  actionTitle: string;
+  explanation: string;
+  quantityNote: string;
+}
+
+export interface RecommendationEngineResult {
+  recommendations: SmartPurchaseRecommendation[];
+  excludedDemoCount: number;
+  countsByCategory: Record<RecommendationCategory | 'all', number>;
+}

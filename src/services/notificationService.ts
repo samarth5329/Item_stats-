@@ -144,8 +144,13 @@ export async function markAllNotificationsAsRead(shopId: string, notificationIds
   }
 }
 
+const inFlightSyncs = new Map<string, Promise<number>>();
+const lastSyncTimestamps = new Map<string, number>();
+const SYNC_COOLDOWN_MS = 15_000;
+
 /**
  * Generates and syncs idempotent expiry notifications based on actual shop batches and reminder settings.
+ * Deduplicates concurrent callers per shop to avoid redundant Firestore queries/writes.
  */
 export async function generateExpiryNotificationsForShop(
   shopId: string,
@@ -157,10 +162,22 @@ export async function generateExpiryNotificationsForShop(
   if (settings?.enableInAppNotifications === false) {
     return 0;
   }
-  const db = requireDb();
-  const todayStr = getShopLocalDateString(new Date(), settings?.timezone || SHOP_TIMEZONE);
-  const warningDays = settings?.warningPeriodDays || 5;
-  const productMap = new Map(products.map((p) => [p.id, p]));
+
+  const existingPromise = inFlightSyncs.get(shopId);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const lastRunAt = lastSyncTimestamps.get(shopId) ?? 0;
+  if (Date.now() - lastRunAt < SYNC_COOLDOWN_MS) {
+    return 0;
+  }
+
+  const task = (async () => {
+    const db = requireDb();
+    const todayStr = getShopLocalDateString(new Date(), settings?.timezone || SHOP_TIMEZONE);
+    const warningDays = settings?.warningPeriodDays || 5;
+    const productMap = new Map(products.map((p) => [p.id, p]));
 
   const generatedItems: Array<{
     id: string;
@@ -244,57 +261,68 @@ export async function generateExpiryNotificationsForShop(
     }
   }
 
-  if (generatedItems.length === 0) {
-    return 0;
+    if (generatedItems.length === 0) {
+      lastSyncTimestamps.set(shopId, Date.now());
+      return 0;
+    }
+
+    // Check existing notifications to ensure idempotency and prevent duplicate writes
+    const existingNotifs = await fetchNotifications(shopId);
+    const existingKeys = new Set(existingNotifs.map((n) => n.dedupeKey));
+    const itemsToCreate = generatedItems.filter((item) => !existingKeys.has(item.dedupeKey));
+
+    let createdCount = 0;
+    const CHUNK_SIZE = 400;
+
+    for (let i = 0; i < itemsToCreate.length; i += CHUNK_SIZE) {
+      const chunk = itemsToCreate.slice(i, i + CHUNK_SIZE);
+      const batchW = writeBatch(db);
+
+      for (const item of chunk) {
+        const notifRef = doc(db, 'shops', shopId, 'notifications', item.id);
+        const docData: Record<string, unknown> = {
+          id: item.id,
+          shopId,
+          productId: item.productId,
+          batchId: item.batchId,
+          type: item.type,
+          dedupeKey: item.dedupeKey,
+          title: item.title,
+          message: item.message,
+          expiryDate: item.expiryDate,
+          remainingQuantity: item.remainingQuantity,
+          unit: item.unit,
+          isRead: false,
+          isDismissed: false,
+          createdAt: serverTimestamp(),
+        };
+        if (item.batchNumber) {
+          docData.batchNumber = item.batchNumber;
+        }
+        if (item.estimatedLoss !== undefined) {
+          docData.estimatedLoss = item.estimatedLoss;
+        }
+        batchW.set(notifRef, docData);
+        createdCount += 1;
+      }
+
+      try {
+        await batchW.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `shops/${shopId}/notifications`);
+      }
+    }
+
+    lastSyncTimestamps.set(shopId, Date.now());
+    return createdCount;
+  })();
+
+  inFlightSyncs.set(shopId, task);
+  try {
+    return await task;
+  } finally {
+    inFlightSyncs.delete(shopId);
   }
-
-  // Check existing notifications to ensure idempotency and prevent duplicate writes
-  const existingNotifs = await fetchNotifications(shopId);
-  const existingKeys = new Set(existingNotifs.map((n) => n.dedupeKey));
-
-  let createdCount = 0;
-  const batchW = writeBatch(db);
-
-  for (const item of generatedItems) {
-    if (existingKeys.has(item.dedupeKey)) {
-      continue;
-    }
-    const notifRef = doc(db, 'shops', shopId, 'notifications', item.id);
-    const docData: Record<string, unknown> = {
-      id: item.id,
-      shopId,
-      productId: item.productId,
-      batchId: item.batchId,
-      type: item.type,
-      dedupeKey: item.dedupeKey,
-      title: item.title,
-      message: item.message,
-      expiryDate: item.expiryDate,
-      remainingQuantity: item.remainingQuantity,
-      unit: item.unit,
-      isRead: false,
-      isDismissed: false,
-      createdAt: serverTimestamp(),
-    };
-    if (item.batchNumber) {
-      docData.batchNumber = item.batchNumber;
-    }
-    if (item.estimatedLoss !== undefined) {
-      docData.estimatedLoss = item.estimatedLoss;
-    }
-    batchW.set(notifRef, docData);
-    createdCount += 1;
-  }
-
-  if (createdCount > 0) {
-    try {
-      await batchW.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `shops/${shopId}/notifications`);
-    }
-  }
-
-  return createdCount;
 }
 
 /**
@@ -304,7 +332,8 @@ export async function registerFcmToken(shopId: string, token: string): Promise<v
   const { db, uid } = requireDbAndUser();
   const cleanToken = token.trim();
   if (!cleanToken) return;
-  const tokenId = `fcm_${uid}_${cleanToken.slice(0, 32)}`;
+  const safeTokenSegment = cleanToken.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32) || 'device';
+  const tokenId = `fcm_${uid}_${safeTokenSegment}`.slice(0, 128);
   const tokenRef = doc(db, 'shops', shopId, 'fcmTokens', tokenId);
   try {
     await setDoc(
@@ -313,7 +342,7 @@ export async function registerFcmToken(shopId: string, token: string): Promise<v
         id: tokenId,
         shopId,
         uid,
-        token: cleanToken,
+        token: cleanToken.slice(0, 512),
         updatedAt: serverTimestamp(),
       },
       { merge: true }

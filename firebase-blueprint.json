@@ -464,6 +464,46 @@
         "createdAt",
         "idempotencyKey"
       ]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Shop-scoped in-app expiry, stock, and system alert notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "batchNumber": { "type": "string", "maxLength": 100 },
+        "type": {
+          "type": "string",
+          "enum": ["expiry_5_days", "expiry_3_days", "expiry_1_day", "expiry_today", "expired", "expired_stock", "low_stock", "system"]
+        },
+        "dedupeKey": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "remainingQuantity": { "type": "number", "minimum": 0 },
+        "unit": { "type": "string", "maxLength": 24 },
+        "estimatedLoss": { "type": "number", "minimum": 0 },
+        "isRead": { "type": "boolean" },
+        "isDismissed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "type", "dedupeKey", "title", "message", "isRead", "isDismissed", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Device FCM push notification token.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "uid", "token", "updatedAt"]
     }
   },
   "firestore": {
@@ -498,45 +538,6 @@
     "/shops/{shopId}/fcmTokens/{tokenId}": {
       "schema": { "$ref": "#/entities/FcmToken" },
       "description": "Device FCM push notification tokens scoped to shop members."
-    }
-  },
-  "entities": {
-    "NotificationItem": {
-      "title": "NotificationItem",
-      "description": "Shop-scoped in-app expiry, stock, and system alert notification.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "shopId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "productId": { "type": "string", "maxLength": 128 },
-        "batchId": { "type": "string", "maxLength": 128 },
-        "batchNumber": { "type": "string", "maxLength": 100 },
-        "type": { "type": "string", "enum": ["expiry_5_days", "expiry_3_days", "expiry_1_day", "expiry_today", "expired", "expired_stock", "low_stock", "system"] },
-        "dedupeKey": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "expiryDate": { "type": "string", "maxLength": 10 },
-        "remainingQuantity": { "type": "number", "minimum": 0 },
-        "unit": { "type": "string", "maxLength": 24 },
-        "estimatedLoss": { "type": "number", "minimum": 0 },
-        "isRead": { "type": "boolean" },
-        "isDismissed": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "shopId", "type", "dedupeKey", "title", "message", "isRead", "isDismissed", "createdAt"]
-    },
-    "FcmToken": {
-      "title": "FcmToken",
-      "description": "Device FCM push notification token.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "shopId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "token": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "shopId", "uid", "token", "updatedAt"]
     }
   }
 }
