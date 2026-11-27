@@ -1,0 +1,982 @@
+FOODWISE — MASTER DEVELOPMENT PROMPT
+
+Smart Retail Inventory, Expiry Monitoring & Food Waste Reduction
+
+You are a senior full-stack engineer, Firebase architect, UI/UX designer, security engineer and QA engineer.
+
+Build FoodWise, a real, usable, responsive retail inventory and expiry-management web application for small shops and grocery stores.
+
+This must be a functional application connected to a persistent Firebase backend—not just a UI prototype. Build it carefully, in verified stages. Correctness and data safety are more important than adding a large number of features quickly.
+
+---
+
+1. PRODUCT VISION
+
+FoodWise helps shopkeepers prevent expiry-related losses by allowing them to:
+
+- Add products manually or scan their barcodes.
+- Record separate stock batches with individual expiry dates.
+- See which batches are fresh, expiring or expired.
+- Receive automatic expiry reminders.
+- Record stock sold, expired, damaged or removed.
+- Identify products with repeated wastage.
+- Get evidence-based suggestions for future purchasing.
+- View useful inventory and wastage insights.
+- Use the entire application in English or Kannada.
+
+The target user is a small-shop owner who may not have technical experience.
+
+Keep the experience straightforward. Avoid unnecessary enterprise features, complicated workflows and decorative functionality that does not help the shopkeeper.
+
+2. REQUIRED TECHNOLOGY
+
+Use the existing project environment and its supported tooling.
+
+Preferred stack:
+
+- React with TypeScript.
+- Modern CSS and reusable components.
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Cloud Functions (second generation) for scheduled and privileged backend operations.
+- Firebase Cloud Messaging for optional push notifications.
+- Firebase App Check where appropriate.
+- A Node.js server runtime for secure server-side operations when needed.
+
+Use Firebase as the source of truth for application data.
+
+Do not use localStorage as the primary database. It may store harmless UI preferences, such as the selected language.
+
+Do not introduce unnecessary libraries. Before adding a dependency, check whether the existing project already has a suitable solution.
+
+Deployment distinction: Keep the application compatible with the Google AI Studio development environment. Do not claim that Firebase Hosting, Cloud Functions, scheduled jobs or push notifications have been deployed unless they have actually been configured and tested. Provide the required configuration and deployment instructions for any service that cannot be provisioned automatically.
+
+3. DEVELOPMENT RULES — FOLLOW THESE STRICTLY
+
+1. Inspect the current project files before making changes.
+2. Preserve existing working code and configuration.
+3. Do not put the whole application into one component.
+4. Separate UI, business logic, Firebase operations, validation and date calculations.
+5. Keep important calculations in shared utility functions, not duplicated across pages.
+6. Never use fake production data or hardcoded dashboard statistics.
+7. Never create buttons that do nothing.
+8. Never pretend a backend service is working when it is not configured.
+9. Never silently ignore a failed database operation.
+10. Do not claim a feature has been tested unless it has actually been tested.
+11. Avoid uncontrolled project-wide rewrites.
+12. Do not proceed to the next development phase until the current phase builds and its acceptance checks pass.
+
+When blocked by missing Firebase configuration, implement the correct integration structure, identify the exact missing configuration and explain how to complete it.
+
+4. APPLICATION DESIGN
+
+Create a modern, clean and professional interface.
+
+Use this visual direction:
+
+- Dark green: "#315F43"
+- Primary green: "#4C8A5D"
+- Light green: "#EAF3E5"
+- Background: "#F7F9F6"
+- Cards: "#FFFFFF"
+- Main text: "#26382D"
+- Secondary text: "#7C8A80"
+- Amber for upcoming expiry.
+- Red for expired or urgent stock.
+
+Use readable typography, rounded cards, subtle borders, modest shadows, consistent spacing and clear status badges.
+
+Avoid excessive gradients, animations, crowded cards and tiny text.
+
+Responsive layout
+
+Desktop: Sidebar navigation, top header and main content area.
+
+Mobile: Compact navigation drawer or suitable bottom navigation. Convert wide inventory tables into responsive cards or layouts. Do not allow horizontal overflow.
+
+Main navigation
+
+1. Dashboard
+2. Inventory
+3. Expiry Monitor
+4. Notifications
+5. Insights & Recommendations
+6. Settings
+
+Show the FoodWise logo, shop name, current page, notification bell, language selector and user profile in appropriate locations.
+
+Dashboard priorities
+
+The dashboard must prominently display two primary actions:
+
+- Add Product
+- Check Expiry
+
+Show useful summary cards:
+
+- Unique product types.
+- Total active stock, with units handled correctly.
+- Fresh batches.
+- Expiring batches.
+- Expired batches.
+- Estimated loss, only when valid cost information exists.
+
+Below these, show the most urgent expiry reminders and a small waste/stock insight section.
+
+Every card that appears clickable must navigate to its relevant filtered view.
+
+5. AUTHENTICATION AND SHOP ACCOUNTS
+
+Use Firebase Authentication.
+
+Implement:
+
+- Email/password registration.
+- Login.
+- Logout.
+- Password reset.
+- Persistent authentication state.
+- Protected application routes.
+- Friendly validation and error messages.
+
+The initial product is designed for one shop owner/admin. However, model shop ownership separately from the authenticated user so that staff accounts and roles can be added later.
+
+A user should only access shops where they have an active membership.
+
+Create the initial shop and owner membership safely during account setup.
+
+Never expose private credentials, service-account keys or privileged server secrets to the browser.
+
+6. FIRESTORE DATA ARCHITECTURE
+
+Use a shop-based data model with clear ownership boundaries.
+
+Suggested structure:
+
+- "users/{uid}" — user profile and preferences.
+- "shops/{shopId}" — shop profile and configuration.
+- "shops/{shopId}/members/{uid}" — membership and role.
+- "shops/{shopId}/products/{productId}" — unique product definitions.
+- "shops/{shopId}/batches/{batchId}" — separate stock batches.
+- "shops/{shopId}/stockMovements/{movementId}" — stock movement history.
+- "shops/{shopId}/notifications/{notificationId}" — in-app notification records.
+- "shops/{shopId}/recommendations/{recommendationId}" — generated recommendations.
+- "shops/{shopId}/devices/{deviceId}" — registered push-notification devices, with access restricted appropriately.
+
+Use consistent document identifiers, server timestamps for event times and appropriate Firestore indexes.
+
+Product document
+
+A product represents a unique product type, not a particular purchase.
+
+Include appropriate fields:
+
+- Product name and normalized name.
+- Barcode.
+- Brand.
+- Category.
+- Unit and package size.
+- Optional image URL.
+- Default purchase and selling prices.
+- Supplier information.
+- Active state.
+- Created and updated timestamps.
+
+Support products without barcodes.
+
+Prevent accidental duplicate products. A barcode should be unique within a shop where supplied. When a matching product exists, offer the shopkeeper the option to add another batch instead of creating a duplicate product.
+
+Batch document
+
+A batch represents one received quantity of a product with its own expiry date.
+
+Include:
+
+- Product ID.
+- Optional batch number.
+- Quantity received.
+- Quantity remaining.
+- Quantity sold.
+- Quantity expired.
+- Quantity damaged or removed.
+- Purchase date.
+- Expiry date.
+- Purchase price and selling price where available.
+- Supplier and storage location where applicable.
+- Created and updated timestamps.
+
+The same product can have many batches with different quantities and expiry dates.
+
+Example: Milk 500 ml may have three batches expiring on three different dates. The application must preserve and track all three independently.
+
+Never store only one expiry date against a product that can have multiple batches.
+
+Stock movement document
+
+Every quantity change must have a movement record:
+
+- Product ID.
+- Batch ID.
+- Movement type.
+- Quantity.
+- Reason or notes.
+- Recorded timestamp.
+- User who recorded it.
+
+Movement types should include:
+
+- Received.
+- Sold.
+- Expired.
+- Damaged.
+- Removed.
+- Returned.
+- Adjustment.
+
+Treat movement history as the audit trail. Update the batch's remaining quantity using a transaction or another safe atomic operation. Prevent negative inventory and concurrent updates from corrupting stock.
+
+Do not silently delete stock history.
+
+7. PRODUCT ADDITION AND BARCODE SCANNING
+
+The Add Product flow should initially offer two clear choices:
+
+Scan Barcode
+
+- Request camera permission only when the user starts scanning.
+- Support common compatible formats such as EAN-13, EAN-8 and UPC.
+- Provide a visible scanning frame and scanning state.
+- Stop camera access when scanning closes or finishes.
+- Handle permission denial, unavailable cameras and unsupported browsers.
+- Provide manual barcode entry as a fallback.
+
+Enter Manually
+
+Allow the shopkeeper to enter:
+
+- Product name — required.
+- Brand — optional.
+- Barcode — optional.
+- Category.
+- Unit and package size.
+- Quantity received.
+- Purchase price — optional.
+- Selling price — optional.
+- Purchase date.
+- Expiry date.
+- Batch number — optional.
+- Supplier — optional.
+- Storage location — optional.
+- Notes — optional.
+
+After the product is identified, collect its batch details separately.
+
+If the barcode is not found, show a clear message and allow manual product creation. Barcode scanning must not depend on an external product database.
+
+If an external barcode lookup is added, make it optional, use a legitimate configured provider, and never invent returned product information.
+
+Validate all fields before saving. Quantity must be greater than zero, prices cannot be negative, dates must be valid, and expiry cannot precede purchase date.
+
+8. INVENTORY PAGE
+
+Display products in a readable, searchable inventory view.
+
+Include:
+
+- Product name and barcode.
+- Brand and category.
+- Total remaining stock.
+- Unit.
+- Number of active batches.
+- Earliest active expiry date.
+- Stock status.
+- Optional prices and supplier.
+- Actions.
+
+Implement functional:
+
+- Search.
+- Category filter.
+- Expiry-status filter.
+- Stock-status filter.
+- Sorting.
+- Pagination or incremental loading.
+- Product details.
+- Product editing.
+- Product deactivation/deletion with appropriate safeguards.
+- Add new batch.
+
+Search should cover product name, barcode, brand, category and batch number.
+
+Product details should show product information, active batches, expiry dates, stock movement history, completed batch outcomes and available recommendations.
+
+9. EXPIRY DATE LOGIC
+
+This is a critical part of the application.
+
+Use "Asia/Kolkata" as the default shop timezone.
+
+Treat expiry dates as calendar dates, not arbitrary timestamps. Store them in a consistent date-only representation such as "YYYY-MM-DD". Use Firestore timestamps for actual event times such as creation, updates and stock movements.
+
+Create one centralized date utility module. Do not duplicate expiry calculations across components or Cloud Functions.
+
+Calculate the current shop-local date explicitly. Do not depend on the browser's timezone or allow UTC conversion to shift an expiry date by one day.
+
+Default warning period: 5 calendar days.
+
+Classify each active batch as:
+
+- Fresh: more than five days remaining.
+- Expiring Soon: 1 to 5 days remaining.
+- Expiring Today: 0 days remaining.
+- Expired: before today's shop-local date.
+
+The warning period must be configurable.
+
+Keep expiry status separate from stock status:
+
+- In Stock.
+- Low Stock.
+- Out of Stock.
+
+A batch may be Fresh and Low Stock, or Expiring Soon and In Stock.
+
+Derive expiry status dynamically from the expiry date and configured warning period. Do not rely on a permanently stored status that becomes outdated.
+
+10. EXPIRY MONITOR
+
+The Check Expiry action must open a dedicated expiry-monitoring page.
+
+Provide filters for:
+
+- All.
+- Expired.
+- Expiring Today.
+- Expiring Soon.
+- Fresh.
+
+Provide an optional configurable “within N days” view.
+
+Display:
+
+- Product name.
+- Batch number where available.
+- Remaining quantity.
+- Expiry date.
+- Days remaining.
+- Expiry status.
+- Purchase cost where available.
+- Actions.
+
+Sort by earliest expiry first by default.
+
+Allow the shopkeeper to:
+
+- View the batch.
+- Mark it as reviewed.
+- Record sold stock.
+- Record damaged or removed stock.
+- Mark remaining stock as expired.
+- Record a discount action or note.
+- Open the product details.
+
+Require confirmation for actions that change inventory. Do not silently delete expired stock. Preserve the outcome in stock movement history.
+
+11. AUTOMATIC NOTIFICATIONS
+
+Use a server-side scheduled process. Do not rely on the website being open.
+
+Default reminders:
+
+- 5 days before expiry.
+- 3 days before expiry.
+- 1 day before expiry.
+- On the expiry date.
+- After expiry, if enabled.
+
+Run the scheduled check at approximately 8:00 AM in "Asia/Kolkata".
+
+Use Firebase Cloud Functions second generation with an appropriate scheduler configuration.
+
+For every active batch:
+
+1. Calculate the current shop-local date.
+2. Calculate days remaining.
+3. Check the configured reminder intervals.
+4. Confirm remaining quantity is greater than zero.
+5. Check whether the logical notification already exists.
+6. Create the in-app notification if due.
+7. Send a push notification if enabled and configured.
+8. Record delivery state and errors.
+
+Duplicate prevention
+
+Use a deterministic notification identifier or deduplication key based on:
+
+"shopId + batchId + notificationType + expiryDate"
+
+Use an atomic create/transaction so repeated scheduled executions cannot create duplicate notifications.
+
+If the expiry date changes, future reminder calculations must use the new date. Retain old notification history appropriately.
+
+Do not create further reminders for a batch with zero remaining quantity or an inactive/deleted batch.
+
+Notification message
+
+Include product name, remaining quantity, batch number where available, expiry date, days remaining and an action to open the relevant batch.
+
+Examples:
+
+- “Milk 500 ml — 12 units expire in 5 days.”
+- “Bread — 8 units expire in 3 days. Prioritize sales.”
+- “Yogurt — 6 units expire tomorrow.”
+- “Cheese — 4 units expire today.”
+- “Juice — 3 units have expired. Please review this batch.”
+
+12. NOTIFICATION CENTER AND PUSH DELIVERY
+
+In-app notifications — required
+
+Create a notification bell with an unread count.
+
+Implement a notification page or panel with:
+
+- Unread and read filters.
+- Expiry and inventory notification types.
+- Mark as read.
+- Mark all as read.
+- Dismiss.
+- Open related batch.
+- Notification history.
+
+In-app notifications must work even when browser push notifications are unavailable.
+
+Push notifications — optional delivery channel
+
+Use Firebase Cloud Messaging where supported.
+
+Explain why permission is requested. Ask permission only after an appropriate user action. Handle denied permissions, unsupported browsers, token changes and token removal.
+
+Support multiple registered devices where practical.
+
+Use an appropriate service worker and HTTPS-compatible configuration. Never assume that push notifications work on every browser or phone.
+
+A push failure must not erase or prevent creation of the in-app notification.
+
+13. STOCK HANDLING AND FEFO
+
+Implement First Expiry, First Out (FEFO).
+
+When a shopkeeper records a sale or stock-out for a product with multiple batches, recommend the active batch with the earliest expiry date first.
+
+Example:
+
+- Batch A: 20 units, expires 2 December.
+- Batch B: 15 units, expires 10 December.
+
+For a sale of five units, recommend Batch A.
+
+Allow an authorized shopkeeper to select a different batch, while recording the actual movement.
+
+Stock must never become negative. Critical quantity changes must be atomic and auditable.
+
+Do not build a full billing/POS system. A simple manual stock-out or sale-recording flow is sufficient.
+
+14. REPEATED EXPIRY AND PURCHASE RECOMMENDATIONS
+
+This is a major differentiating feature of FoodWise.
+
+Analyze completed batch history to identify recurring wastage.
+
+Use recorded stock outcomes, not assumptions.
+
+Default analysis rules
+
+- Analysis period: last 90 days.
+- Require at least three completed batches.
+- Require at least two batches with recorded expiry or wastage.
+- Require a meaningful waste rate, initially 20% or higher.
+
+Calculate:
+
+"Waste rate = Total wasted quantity / Total quantity received × 100"
+
+Count expired and damaged quantities as waste. Do not automatically treat every stock removal as waste unless its reason indicates wastage.
+
+Do not include active batches with unresolved stock in completed-batch calculations.
+
+Recommendation quality
+
+If actual sales are recorded, use the historical sold quantities and replenishment periods to estimate a sensible future purchase quantity.
+
+If sales are not recorded reliably, do not pretend to know customer demand. Show the historical waste rate and give a cautious directional suggestion instead of inventing a precise purchase quantity.
+
+A recommendation must include:
+
+- Product name.
+- Number of completed batches analyzed.
+- Analysis period.
+- Quantity received.
+- Quantity sold, if known.
+- Quantity expired or wasted.
+- Waste percentage.
+- Suggested action.
+- Explanation of the calculation.
+- Data limitations.
+
+Example:
+
+“Possible overstocking or low-demand pattern detected. 25 of 85 units expired across three completed batches (29.4%). Consider reducing the next purchase and reviewing demand.”
+
+Do not automatically change stock or purchase orders.
+
+Provide actions:
+
+- Accept recommendation.
+- Mark reviewed.
+- Dismiss.
+
+Avoid duplicate active recommendations for the same product and analysis period.
+
+Important: One expired batch is not sufficient evidence to call a product unpopular. Explain that repeated expiry may also result from storage problems, seasonal changes or supply issues.
+
+Use deterministic, explainable calculations. Do not require a generative AI call to calculate basic stock recommendations.
+
+15. INSIGHTS AND ANALYTICS
+
+Create a simple Insights page based only on actual stored data.
+
+Include:
+
+- Unique product count.
+- Active batch count.
+- Remaining stock.
+- Expiring stock.
+- Expired quantity.
+- Waste percentage.
+- Estimated loss when purchase cost is available.
+- Products with the highest wastage.
+- Wastage by category.
+- Expiry and stock movement trends.
+- Repeated-expiry recommendations.
+
+Use a small number of readable charts, such as bar, line and donut charts.
+
+Do not invent statistics or show fake production charts.
+
+When there is insufficient data, show a useful empty state instead of fabricated numbers.
+
+16. ENGLISH AND KANNADA
+
+Implement complete bilingual support.
+
+Languages:
+
+- English.
+- ಕನ್ನಡ (Kannada).
+
+Use a centralized localization system with translation dictionaries or a supported localization library.
+
+Translate every user-facing interface string, including:
+
+- Navigation.
+- Dashboard.
+- Buttons.
+- Forms.
+- Validation.
+- Status labels.
+- Filters.
+- Notifications.
+- Empty states.
+- Confirmation dialogs.
+- Toasts.
+- Settings.
+- Analytics.
+- Recommendation explanations.
+- Error messages and help text.
+
+Switching languages must update the interface immediately without losing the user's current form input or page state.
+
+Persist the selected preference in the user's profile and use a safe local preference during initial loading where useful.
+
+Do not translate shop-entered product names, brand names or batch numbers.
+
+Use natural, understandable Kannada. Do not randomly mix English and Kannada.
+
+17. SETTINGS
+
+Provide settings for:
+
+Shop profile
+
+- Shop name.
+- Owner name.
+- Email.
+- Optional phone and address.
+
+Expiry
+
+- Warning period in days.
+- Reminder intervals.
+- Daily reminder time.
+
+Notifications
+
+- In-app notifications.
+- Push notifications.
+- Device permissions and registration status.
+
+Language
+
+- English.
+- ಕನ್ನಡ.
+
+Inventory
+
+- Categories.
+- Units.
+- Low-stock threshold.
+- Default currency: INR (₹).
+
+Account
+
+- Password management.
+- Logout.
+
+18. SECURITY AND DATA VALIDATION
+
+Security is mandatory. Do not rely on frontend filtering to protect shop data.
+
+Create complete Firestore Security Rules.
+
+Rules must ensure:
+
+- Authentication is required.
+- A user can only read data from an authorized shop.
+- Membership and role are verified for every protected operation.
+- Users cannot grant themselves a higher role.
+- Users cannot change ownership fields to gain access.
+- A shop cannot access another shop's products, batches or notifications.
+- Sensitive operations are performed through trusted server-side functions where appropriate.
+
+Provide tests or a clear verification procedure for the rules, preferably using the Firebase Emulator Suite.
+
+Validate all critical data on the server as well as the frontend.
+
+Never expose service-account credentials or privileged secrets in browser code.
+
+Use App Check where appropriate, with development and testing handled without accidentally blocking local development.
+
+19. ERRORS, LOADING AND EMPTY STATES
+
+Every asynchronous action must have a loading state and clear result.
+
+Handle:
+
+- Authentication errors.
+- Firestore permission errors.
+- Network failures.
+- Duplicate product detection.
+- Invalid forms.
+- Transaction failures.
+- Scanner and camera errors.
+- Notification failures.
+- Missing or deleted batches.
+- Function execution failures.
+
+Display user-friendly messages. Log useful technical details securely for debugging. Do not display private stack traces to shopkeepers.
+
+Prevent duplicate form submissions while requests are running.
+
+Provide helpful empty states, for example:
+
+- “Your inventory is empty. Add your first product to get started.”
+- “No products are approaching expiry.”
+- “No notifications yet.”
+- “Not enough completed batch history to generate recommendations.”
+
+20. ACCESSIBILITY AND PERFORMANCE
+
+Implement:
+
+- Labels for every form field.
+- Keyboard navigation.
+- Visible focus states.
+- Suitable color contrast.
+- Accessible dialogs and buttons.
+- Text labels as well as colors for statuses.
+
+For performance:
+
+- Avoid unnecessary Firestore listeners.
+- Avoid repeatedly loading all documents.
+- Use pagination or incremental loading.
+- Create necessary indexes.
+- Avoid duplicated queries and unnecessary re-renders.
+- Clean up listeners and camera streams.
+- Keep stock and expiry data accurate.
+
+21. PROJECT ORGANIZATION
+
+Use a maintainable structure appropriate to the existing environment.
+
+Separate the code into clear areas for:
+
+- Pages and routing.
+- Shared UI components.
+- Dashboard.
+- Products and inventory.
+- Batches.
+- Expiry monitoring.
+- Notifications.
+- Insights and recommendations.
+- Authentication.
+- Firebase configuration and services.
+- Date utilities.
+- Validation.
+- Localization.
+- Shared types.
+
+Keep Cloud Functions in a separate functions directory or the project's supported backend structure.
+
+Create Firestore rules, required indexes, environment templates and deployment configuration where applicable.
+
+Do not create multiple competing implementations of the same business logic.
+
+22. TESTING AND ACCEPTANCE CHECKLIST
+
+Do not consider FoodWise complete until the applicable tests pass.
+
+Authentication
+
+- Register, login, logout and password reset.
+- Protected page access.
+- Invalid credentials.
+- Session persistence.
+
+Product and batch management
+
+- Add a product manually.
+- Scan or manually enter a barcode.
+- Detect an existing product.
+- Add multiple batches with different expiry dates.
+- Edit product information.
+- Update stock.
+- Prevent invalid quantities and negative stock.
+
+Expiry calculations
+
+Test:
+
+- More than five days remaining.
+- Exactly five days remaining.
+- Three days remaining.
+- One day remaining.
+- Expiring today.
+- Expired yesterday.
+- Expired several days ago.
+
+Test date boundaries using "Asia/Kolkata", including around midnight and UTC date differences.
+
+Notifications
+
+- Each configured reminder interval.
+- No duplicate notifications.
+- Expiry date changed.
+- Quantity becomes zero.
+- Batch becomes inactive.
+- Push permission denied.
+- Push delivery failure.
+- In-app notification still available.
+
+Stock movements
+
+- Received.
+- Sold.
+- Expired.
+- Damaged.
+- Removed.
+- Returned.
+- Adjustment.
+- Concurrent stock changes.
+- Negative-stock prevention.
+- Correct movement history.
+
+Recommendations
+
+- No completed batches.
+- One completed batch.
+- Three completed batches.
+- High waste rate.
+- Low waste rate.
+- Sales data unavailable.
+- Recommendation dismissal and review.
+- Correct calculation and explanation.
+
+Localization and layout
+
+- English interface.
+- Kannada interface.
+- Language persistence.
+- Mobile, tablet and desktop layouts.
+- No horizontal overflow.
+
+Security
+
+Verify that one user cannot access another shop's records or perform unauthorized stock operations.
+
+Use real Firebase services or appropriate emulators for testing. Clearly distinguish tested functionality from functionality that still requires external configuration.
+
+23. IMPLEMENTATION PHASES
+
+Build in the following order.
+
+Phase 0 — Inspect and plan
+
+- Inspect the project environment.
+- Identify the available tools and existing files.
+- Propose the architecture and data relationships.
+- Identify required Firebase setup and any limitations.
+
+Phase 1 — Foundation
+
+- Configure React and TypeScript.
+- Establish the visual design system.
+- Create responsive application layout.
+- Set up routing.
+- Establish Firebase configuration.
+- Create the localization foundation.
+- Verify the application starts successfully.
+
+Phase 2 — Authentication and shop setup
+
+- Firebase email/password authentication.
+- Protected routes.
+- User profile.
+- Shop creation and owner membership.
+- Firestore security rules.
+
+Phase 3 — Product and batch management
+
+- Manual entry.
+- Barcode scanning and manual barcode fallback.
+- Duplicate detection.
+- Product details.
+- Multiple batches.
+- Inventory persistence.
+
+Phase 4 — Stock operations
+
+- Stock movements.
+- Transactional quantity changes.
+- FEFO suggestions.
+- Stock history.
+
+Phase 5 — Expiry monitoring
+
+- Centralized date logic.
+- Expiry filters.
+- Sorting.
+- Batch actions.
+
+Phase 6 — Notifications
+
+- In-app notification center.
+- Scheduled Cloud Function.
+- Deduplication.
+- Push notification integration.
+
+Phase 7 — Insights and recommendations
+
+- Waste calculations.
+- Repeated-expiry detection.
+- Purchase recommendations.
+- Actual-data analytics.
+
+Phase 8 — Settings and polish
+
+- English and Kannada completion.
+- Notification preferences.
+- Responsive improvements.
+- Accessibility.
+
+Phase 9 — Final QA and deployment
+
+- Run tests.
+- Fix compilation and runtime errors.
+- Verify backend security.
+- Verify scheduled functions and deployment configuration.
+- Prepare README and setup instructions.
+
+---
+
+24. REQUIRED DOCUMENTATION
+
+Create a README containing:
+
+- Project overview.
+- Features.
+- Technology stack.
+- Project structure.
+- Firebase project setup.
+- Authentication configuration.
+- Firestore configuration.
+- Security rules and indexes.
+- Cloud Functions and scheduler setup.
+- FCM and service-worker setup.
+- Required environment variables.
+- Local development instructions.
+- Testing instructions.
+- Deployment steps.
+- Billing or service requirements.
+- Known limitations.
+
+Create an environment-variable example file. Never put real private secrets in it.
+
+25. FINAL QUALITY STANDARD
+
+FoodWise should make it easy for a shopkeeper to perform the everyday workflow:
+
+1. Log in.
+2. Add or find a product.
+3. Record a new stock batch and expiry date.
+4. See the updated inventory.
+5. Check the most urgent expiry items.
+6. Receive reminders without keeping the website open.
+7. Record sold, expired or damaged stock.
+8. See accurate historical outcomes.
+9. Understand repeated-wastage recommendations.
+10. Use the application in English or Kannada on desktop or mobile.
+
+Prioritize reliable functionality, correct data handling, security and ease of use over unnecessary features.
+
+---
+
+IMPORTANT: WHAT TO DO IN YOUR FIRST RESPONSE
+
+Do not try to generate every feature in one uncontrolled build.
+
+First inspect the project and explain:
+
+1. The proposed architecture.
+2. The main database relationships.
+3. The Firebase services required.
+4. The project structure.
+5. Any configuration or deployment limitations.
+
+Then implement Phase 1 only.
+
+Do not stop after giving me a plan. Create the Phase 1 foundation in the project, run the available checks, fix errors and show me what has been completed.
+
+At the end, report:
+
+- Files created or modified.
+- What works.
+- What was tested.
+- Any remaining errors.
+- Firebase configuration still required.
+- The next phase to implement.
+
+Wait for my instruction before starting Phase 2.
+
+Never claim that an unimplemented, unconfigured or untested feature is complete.

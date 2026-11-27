@@ -64,6 +64,7 @@ export type FriendlyErrorKey =
   | 'emailAuthNotEnabled'
   | 'tooManyRequests'
   | 'popupClosed'
+  | 'googleWebViewUnavailable'
   | 'networkError'
   | 'permissionDenied'
   | 'genericError';
@@ -96,6 +97,14 @@ export function mapFirebaseErrorToKey(error: unknown): FriendlyErrorKey {
   }
   if (code === 'auth/too-many-requests') {
     return 'tooManyRequests';
+  }
+  if (
+    code === 'auth/android-webview-google-unsupported' ||
+    code === 'auth/popup-blocked' ||
+    code === 'auth/web-storage-unsupported' ||
+    message.toLowerCase().includes('disallowed_useragent')
+  ) {
+    return 'googleWebViewUnavailable';
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'popupClosed';

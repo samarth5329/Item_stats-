@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FoodWise</string>
+    <string name="title_activity_main">FoodWise</string>
+    <string name="package_name">com.foodwise.inventory</string>
+    <string name="custom_url_scheme">com.foodwise.inventory</string>
+</resources>

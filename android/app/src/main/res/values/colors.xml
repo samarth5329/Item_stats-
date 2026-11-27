@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#315F43</color>
+    <color name="colorPrimaryDark">#274D36</color>
+    <color name="colorAccent">#4C8A5D</color>
+    <color name="foodwiseBackground">#F7F9F6</color>
+</resources>

@@ -4,6 +4,7 @@
  */
 
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { CapacitorAndroidBridge } from '@/src/components/common/CapacitorAndroidBridge';
 import { ErrorBoundary } from '@/src/components/common/ErrorBoundary';
 import { LanguageProvider } from '@/src/i18n/LanguageContext';
 import { AuthProvider } from '@/src/context/AuthContext';
@@ -33,6 +34,7 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
+            <CapacitorAndroidBridge />
             <Routes>
               {/* Public Authentication Routes */}
               <Route element={<PublicOnlyRoute />}>

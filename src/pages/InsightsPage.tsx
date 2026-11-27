@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
   AlertTriangle,
@@ -181,15 +182,17 @@ export function InsightsPage() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={handlePrintReport}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4ECE5] bg-white px-3 text-xs font-semibold text-[#556358] hover:bg-[#F7F9F6] transition-colors"
-            title={t.analytics.printReportTooltip}
-          >
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{t.analytics.printReport}</span>
-          </button>
+          {!Capacitor.isNativePlatform() && (
+            <button
+              type="button"
+              onClick={handlePrintReport}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4ECE5] bg-white px-3 text-xs font-semibold text-[#556358] hover:bg-[#F7F9F6] transition-colors"
+              title={t.analytics.printReportTooltip}
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t.analytics.printReport}</span>
+            </button>
+          )}
 
           <button
             type="button"

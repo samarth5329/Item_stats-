@@ -4,6 +4,7 @@ import { Bell, Calendar, Check, ChevronDown, Globe, LogOut, Menu, Settings, User
 import { useAuth } from '@/src/context/AuthContext';
 import { useTranslation } from '@/src/i18n/LanguageContext';
 import { formatShopDisplayDate, SHOP_TIMEZONE } from '@/src/utils/date';
+import { PWAInstallButton } from '@/src/components/common/PWAInstallButton';
 import { NAV_ITEMS } from './navItems';
 
 interface HeaderProps {
@@ -68,8 +69,10 @@ export function Header({ onOpenMobileMenu, unreadNotificationCount = 0 }: Header
         </div>
       </div>
 
-      {/* Right: Shop Date, Language Selector, Notification Bell, Profile */}
+      {/* Right: PWA Install, Shop Date, Language Selector, Notification Bell, Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <PWAInstallButton />
+
         <div className="hidden md:flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#7C8A80]">
           <Calendar className="h-4 w-4 text-[#4C8A5D] shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap tabular-nums">{formattedToday}</span>

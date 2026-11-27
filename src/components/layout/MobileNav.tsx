@@ -73,7 +73,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile quick navigation"
-      className="fixed bottom-0 inset-x-0 z-20 flex h-16 items-center justify-around border-t border-[#E4ECE5] bg-white px-2 md:hidden"
+      className="fixed bottom-0 inset-x-0 z-20 flex min-h-16 items-center justify-around border-t border-[#E4ECE5] bg-white px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {primaryMobileItems.map((item) => {
         const Icon = item.icon;

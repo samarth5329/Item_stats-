@@ -116,6 +116,7 @@ npx eslint firestore.rules
 Run unit test suites (`tsx`):
 ```bash
 npx tsx src/utils/validation.test.ts
+npx tsx src/utils/barcodeLookup.test.ts
 npx tsx src/utils/expiryMonitor.test.ts
 npx tsx src/utils/stockMovements.test.ts
 npx tsx src/utils/notifications.test.ts
@@ -135,12 +136,60 @@ npm run preview
 
 ---
 
+## Android App (Capacitor) Build & Installation Guide
+
+FoodWise is packaged as a standalone native Android application (`com.foodwise.inventory`) using Capacitor in the `android/` directory.
+
+1. **Run FoodWise as a web application**:
+   ```bash
+   npm install
+   npm run dev
+   ```
+2. **Build the frontend**:
+   ```bash
+   npm run build
+   ```
+3. **Synchronize the frontend with Capacitor**:
+   ```bash
+   npx cap sync android
+   # Or run both build + sync in one step:
+   npm run cap:sync
+   ```
+4. **Open the Android project in Android Studio**:
+   ```bash
+   npx cap open android
+   # Or via npm script:
+   npm run cap:open
+   ```
+5. **Build a debug APK** (requires Android Studio / Android SDK + JDK 21):
+   - **Using CLI (Gradle)**:
+     ```bash
+     cd android
+     ./gradlew :app:assembleDebug
+     ```
+     Output APK location: `android/app/build/outputs/apk/debug/app-debug.apk`
+   - **Using Android Studio**: Select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+   - **Using GitHub Actions**: Pushing to `main` automatically runs `.github/workflows/build-apk.yml`, builds `app-debug.apk`, uploads the `app-debug-apk` artifact, and publishes the latest release asset.
+6. **Install the APK on an Android phone**:
+   - **Via USB (ADB)**: Connect your phone with USB Debugging enabled and run:
+     ```bash
+     adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+     ```
+   - **Direct APK download / transfer**: Copy `app-debug.apk` to your Android phone (or download it from your GitHub Release), open the file, and allow installation from that source when prompted.
+7. **Update the Android app after frontend changes**:
+   ```bash
+   npm run cap:sync
+   ```
+   Then rebuild the APK in Android Studio or via `./gradlew :app:assembleDebug`.
+
+---
+
 ## Deployment Checklist
 
 1. Confirm all environment variables / `firebase-applet-config.json` values match your target Firebase project.
 2. Deploy `firestore.rules` to your Firestore database (`firebase deploy --only firestore:rules` or via AI Studio deployment).
 3. Run `npm run lint`, `npx eslint firestore.rules`, all unit tests, and `npm run build`.
-4. Deploy the `dist/` bundle to Firebase Hosting or your static hosting target with SPA fallback rewrites to `/index.html`.
+4. Deploy the `dist/` bundle to Firebase Hosting or your static hosting target with SPA fallback rewrites to `/index.html`, or build the Android APK via Capacitor.
 5. Optionally configure `VITE_FIREBASE_APP_CHECK_SITE_KEY` (reCAPTCHA v3) and `VITE_FIREBASE_VAPID_KEY` for production App Check and browser push tokens.
 
 ---
@@ -148,5 +197,6 @@ npm run preview
 ## Known Limitations
 
 - **Client-Triggered Automated Alerts**: Daily expiry notifications are generated idempotently when an authenticated user loads or uses the app rather than via server-side scheduled Cloud Functions.
-- **Browser Barcode Scanning**: Live camera barcode detection uses the browser's native `BarcodeDetector` API; unsupported browsers automatically display the manual barcode entry input.
+- **Browser / WebView Barcode Scanning**: Live camera barcode detection uses the WebView's `BarcodeDetector` API when supported; unsupported devices automatically show the manual barcode entry input (and Open Food Facts lookup still works for manually typed barcodes).
+- **Google Sign-In in Native Android WebView**: Email/Password sign-in, account registration, password reset, and Cloud Firestore work natively in the Android app; Google OAuth pop-ups (`signInWithPopup`) are blocked by Google inside embedded WebViews unless native Google Sign-In credentials are configured separately.
 - **Shop Staff Invites**: Firestore rules support multi-member roles (`owner`, `manager`, `staff`), while the UI currently focuses on single-owner shop onboarding and profile management.

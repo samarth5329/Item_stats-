@@ -21,6 +21,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { Capacitor } from '@capacitor/core';
 import { getFirebaseServices } from '@/src/config/firebase';
 import { Language, Shop, ShopMember, ShopSettings, UserProfile } from '@/src/types';
 import {
@@ -218,6 +219,11 @@ export async function loginUserWithGoogle(preferredLanguage: Language): Promise<
   user: User;
   profile: UserProfile;
 }> {
+  if (Capacitor.isNativePlatform()) {
+    const webViewErr = new Error('Google popup sign-in is unavailable in Android WebView.');
+    (webViewErr as { code?: string }).code = 'auth/android-webview-google-unsupported';
+    throw webViewErr;
+  }
   const { auth } = requireServices();
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });

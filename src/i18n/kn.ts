@@ -16,6 +16,7 @@ export const kn: TranslationDictionary = {
     languageLabel: 'ಭಾಷೆ',
     english: 'English',
     kannada: 'ಕನ್ನಡ',
+    pressBackAgainToExit: 'FoodWise ನಿಂದ ನಿರ್ಗಮಿಸಲು ಮತ್ತೊಮ್ಮೆ ಹಿಂದೆ ಒತ್ತಿರಿ',
   },
   nav: {
     dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
@@ -506,6 +507,8 @@ export const kn: TranslationDictionary = {
         'ಫೈರ್‌ಬೇಸ್ ಕನ್ಸೋಲ್‌ನಲ್ಲಿ ಇಮೇಲ್/ಪಾಸ್‌ವರ್ಡ್ ಸೈನ್-ಇನ್ ಇನ್ನೂ ಸಕ್ರಿಯವಾಗಿಲ್ಲ (Authentication → Sign-in method). ಅದನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ ಅಥವಾ Google ಮೂಲಕ ಮುಂದುವರಿಯಿರಿ.',
       tooManyRequests: 'ಹಲವು ಪ್ರಯತ್ನಗಳು ನಡೆದಿವೆ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
       popupClosed: 'ಸೈನ್-ಇನ್ ಪೂರ್ಣಗೊಳ್ಳುವ ಮೊದಲು ವಿಂಡೋ ಮುಚ್ಚಲಾಗಿದೆ.',
+      googleWebViewUnavailable:
+        'Android ಆಪ್ WebView ಒಳಗೆ Google ಪಾಪ್-ಅಪ್ ಸೈನ್-ಇನ್ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
       networkError: 'ನೆಟ್‌ವರ್ಕ್ ದೋಷ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ.',
       permissionDenied: 'ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಅಂಗಡಿ ಸದಸ್ಯತ್ವ ಮತ್ತು ಸೈನ್-ಇನ್ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',
       genericError: 'ಏನೋ ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',

@@ -16,6 +16,7 @@ export const en: TranslationDictionary = {
     languageLabel: 'Language',
     english: 'English',
     kannada: 'ಕನ್ನಡ',
+    pressBackAgainToExit: 'Press back again to exit FoodWise',
   },
   nav: {
     dashboard: 'Dashboard',
@@ -506,6 +507,8 @@ export const en: TranslationDictionary = {
         'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Enable Email/Password or use Continue with Google.',
       tooManyRequests: 'Too many attempts. Please wait a moment and try again.',
       popupClosed: 'Sign-in window was closed before completing.',
+      googleWebViewUnavailable:
+        'Google pop-up sign-in is not supported inside the Android app WebView. Please sign in with your Email & Password.',
       networkError: 'Network error. Please check your internet connection.',
       permissionDenied: 'Permission denied. Please verify your shop membership and sign-in status.',
       genericError: 'Something went wrong. Please try again.',

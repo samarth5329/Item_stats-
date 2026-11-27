@@ -14,6 +14,7 @@ export interface TranslationDictionary {
     languageLabel: string;
     english: string;
     kannada: string;
+    pressBackAgainToExit: string;
   };
   nav: {
     dashboard: string;
@@ -486,6 +487,7 @@ export interface TranslationDictionary {
       emailAuthNotEnabled: string;
       tooManyRequests: string;
       popupClosed: string;
+      googleWebViewUnavailable: string;
       networkError: string;
       permissionDenied: string;
       genericError: string;
